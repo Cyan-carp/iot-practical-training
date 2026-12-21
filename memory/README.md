@@ -28,3 +28,4 @@ memory/
 
 - [2026-12-21-工作区初始化与文档治理](conversations/2026-12-21/2026-12-21-工作区初始化与文档治理.md)
 - [2026-12-21-VS-Code-Remote-SSH与gcc示例工程](conversations/2026-12-21/2026-12-21-VS-Code-Remote-SSH与gcc示例工程.md)
+- [2026-12-21-项目状态同步与项目级Skill可见性](conversations/2026-12-21/2026-12-21-项目状态同步与项目级Skill可见性.md)
