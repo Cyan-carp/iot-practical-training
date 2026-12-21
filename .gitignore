@@ -8,6 +8,9 @@
 /.codebuddy/*
 !/.codebuddy/skills/
 
+# 本地编译产物（源码与 VS Code 配置入库）
+/src/hello
+
 # 系统与临时文件
 .DS_Store
 Thumbs.db
