@@ -23,7 +23,8 @@ updated: 2026-12-21
 | Remote-SSH 设置 | `remote.SSH.remotePlatform.ubuntu-vm = "linux"`；`remote.SSH.connectTimeout = 120` |
 | 远程扩展 | 虚拟机 `/home/gec/.vscode-server/extensions`：`ms-vscode.cpptools@1.35.6`（linux-x64），以及 VS Code 自动同步的 `ms-ceintl.vscode-language-pack-zh-hans@1.148.2026121910` |
 | 示例工程 | `/home/gec/gcc-demo/`：`hello.c`、`.vscode/tasks.json`、`.vscode/launch.json`；编译产物 `hello` |
-| 主机共享目录 | VMware 共享文件夹 `iot-workspace` → 主机 `C:\Users\23103\Desktop\2026.12物联网实训`（读写）；虚拟机内自动挂载 `/mnt/hgfs/iot-workspace`；`/home/gec/host-project` 由用户级 systemd 服务 `host-project-mount.service` 在 `gec` 登录后自动同源挂载 |
+| 主机共享目录 | VMware 共享文件夹 `iot-workspace` → 主机 `C:\Users\23103\Desktop\2026.12物联网实训`（读写）；虚拟机内自动挂载 `/mnt/hgfs/iot-workspace`；`/home/gec/host-project` 由用户级 systemd 服务 `hgfs-workspace.service` 在 `gec` 登录后自动同源挂载 |
+| ARM 交叉编译工具链 | `/usr/local/arm/5.4.0`（GCC 5.4.0，Buildroot 2016.11）；目标 `arm-none-linux-gnueabi`（Cortex-A15、软浮点、AAPCS、POSIX 线程，支持 C/C++/Fortran）；`arm-linux-gcc` 在 PATH；运行时库路径经 `/etc/ld.so.conf.d/arm-toolchain.conf` 指向工具链自带 `libmpfr.so.4` |
 
 ## 示例工程与 VS Code 任务
 
@@ -39,9 +40,18 @@ updated: 2026-12-21
 - 主机侧配置：VMware Workstation 17 虚拟机设置 → 选项 → 共享文件夹，启用的共享文件夹名为 `iot-workspace`，主机路径 `C:\Users\23103\Desktop\2026.12物联网实训`，读写均启用；`D:\开发环境\ubuntu-22.04\ubuntu-22.04.vmx` 中 `isolation.tools.hgfs.disable = "FALSE"`，`sharedFolder0.present/enabled/readAccess/writeAccess = "TRUE"`，`sharedFolder0.hostPath` 与 `sharedFolder0.guestName` 与上述一致。
 - 虚拟机内访问：
   - `/mnt/hgfs/iot-workspace`：open-vm-tools 自动挂载（root 进程 `vmhgfs-fuse .host:/ /mnt/hgfs -o subtype=vmhgfs-fuse,allow_other`）；共享文件夹内容与主机工作区一致（含 `AGENTS.md`、`notes/`、`memory/`、`tools/` 等）。`/etc/fstab` 中 `.host:/ /mnt/hgfs/` 一行当前为注释状态。
-  - `/home/gec/host-project`：同源挂载，内容与 `/mnt/hgfs/iot-workspace` 相同。持久化方式为用户级 systemd 服务 `/home/gec/.config/systemd/user/host-project-mount.service`（`enabled`，挂到 `default.target.wants`）：`ExecStart=/bin/sh -c 'mkdir -p /home/gec/host-project; if ! mountpoint -q /home/gec/host-project; then exec /usr/bin/vmhgfs-fuse .host:/iot-workspace /home/gec/host-project -f; fi'`，`Restart=on-failure`。因 `gec` 的 `sudo` 需要密码（`sudo -n true` 返回“需要密码”），未改动 `/etc/fstab`；`Linger=no`，服务在 `gec` 登录（桌面或 SSH/VS Code）后由用户 systemd 启动。
+  - `/home/gec/host-project`：同源挂载，内容与 `/mnt/hgfs/iot-workspace` 相同。持久化方式为用户级 systemd 服务 `/home/gec/.config/systemd/user/hgfs-workspace.service`（`active running`，`enabled`，挂到 `default.target.wants`）：`ExecStartPre=/bin/mkdir -p %h/host-project`、`ExecStart=/usr/bin/vmhgfs-fuse .host:/iot-workspace %h/host-project -f`、`ExecStop=/usr/bin/fusermount3 -u %h/host-project`、`Restart=on-failure`。旧服务 `host-project-mount.service` 仍在但为 `inactive dead`（被本服务取代的残留）。因 `gec` 的 `sudo` 需要密码（`sudo -n true` 返回“需要密码”），未改动 `/etc/fstab`；`Linger=no`，服务在 `gec` 登录（桌面或 SSH/VS Code）后由用户 systemd 启动。
 - 直接编译：可在共享目录内直接 `gcc` 编译并运行，无需复制到虚拟机本地磁盘；临时测试目录已删除，主机工作区无残留。
 - 注意：共享目录内文件经 VMware 共享层呈现为 `root` 属主、`rwxrwxrwx` 权限；在该目录编译/写入会直接落到主机工作区，不要在其中存放凭据或未脱敏数据。
+
+## ARM 交叉编译工具链（2026-12-21）
+
+- 用途：在 x86 虚拟机上把源码编译为可在 ARM Linux 开发板运行的程序；与开发板烧录是不同阶段（编译产出文件，烧录把文件写入板子存储）。
+- 安装位置：`/usr/local/arm/5.4.0`（已存在于本机，属主 `gec`，2016 年时间戳）；`arm-linux-gcc` → `toolchain-wrapper` → `arm-none-linux-gnueabi-gcc.br_real`（GCC 5.4.0，Buildroot 2016.11）。
+- 目标配置：`arm-none-linux-gnueabi`，`--with-cpu=cortex-a15`、`--with-float=soft`、`--with-abi=aapcs-linux`、`--with-mode=arm`、`--enable-languages=c,c++,fortran`、`--enable-threads` + `--enable-tls`（POSIX 线程模型）。软浮点表示不依赖硬件 FPU，兼容性优先、浮点性能较低。
+- PATH：`~/.bashrc` 第 118 行 `export PATH=$PATH:/usr/local/arm/5.4.0/usr/bin`；当前会话 PATH 已含该目录。
+- 运行时库：`cc1` 依赖 `libmpfr.so.4`；系统 `/usr/lib/x86_64-linux-gnu` 只有 `libmpfr.so.6`，直接用 `.so.6` 软链成 `.so.4` 存在 ABI 风险。改用工具链自带的正确版本 `/usr/local/arm/5.4.0/usr/lib/libmpfr.so.4`（4.1.5），通过 `/etc/ld.so.conf.d/arm-toolchain.conf` + `ldconfig` 加入系统库搜索路径，**未改动系统 `/usr/lib` 软链接**。
+- 实测：`arm-linux-gcc -o hello_arm hello.c` 成功，`file hello_arm` → `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux.so.3, for GNU/Linux 3.2.0, not stripped`；直接 `./hello_arm` 在 x86 上报"无法执行二进制文件"（符合预期，需在 ARM 板运行）。
 
 ## 验证记录（2026-12-21）
 
@@ -57,6 +67,7 @@ updated: 2026-12-21
 | 共享目录配置 | 主机 `Select-String` 检查 `.vmx` 中 `sharedFolder`；虚拟机 `vmware-hgfsclient`、`mount \| grep hgfs`、`/etc/fstab` | `.vmx` 中共享文件夹启用、读写，主机路径 `C:\Users\23103\Desktop\2026.12物联网实训`，`guestName "iot-workspace"`；`vmware-hgfsclient` 输出 `iot-workspace`；`vmhgfs-fuse` 挂载于 `/mnt/hgfs`（root，自动）与 `/home/gec/host-project`（gec，同源） |
 | 共享目录持久化 | 虚拟机 `systemctl --user is-enabled host-project-mount.service`；`systemctl --user restart host-project-mount.service`；`systemctl --user status` | `enabled`（`~/.config/systemd/user/default.target.wants/` 软链已创建）；单元文件已去除 CRLF 为 LF；重启服务后 `ExecStart` 退出码 0（当前挂载点已由手动进程挂载，`mountpoint -q` 为真故跳过挂载，服务转 `inactive (dead)` 属正常）；**未实际重启虚拟机验证** |
 | 共享目录内 gcc 编译运行 | 分别在 `/mnt/hgfs/iot-workspace/_share_gcc_test`、`/home/gec/host-project/_share_gcc_test` 写入 `t.c`，执行 `gcc -Wall -Wextra -o t t.c && ./t`，随后 `rm -rf` 测试目录 | 两处均编译运行成功（输出 `shared gcc ok` / `host-project gcc ok`，退出码 0）；测试目录已删除，主机工作区无 `_share*` 残留 |
+| ARM 交叉编译工具链 | `arm-linux-gcc -v`（末 3 行）；`ldd .../cc1 \| grep 'not found'`；`arm-linux-gcc -o hello_arm hello.c`；`file hello_arm`；`./hello_arm` | GCC 5.4.0 / Buildroot 2016.11 / 目标 `arm-none-linux-gnueabi`；修复前 `cc1` 缺 `libmpfr.so.4`，写入 `/etc/ld.so.conf.d/arm-toolchain.conf` 并 `ldconfig` 后依赖全满足；编译成功，`file` 显示 `ELF 32-bit LSB executable, ARM, EABI5 ...`；x86 直接执行报格式错误（符合预期） |
 
 证据截图（本机临时目录）：
 - `C:\Users\23103\AppData\Local\Temp\vscode-build-verified.png`：远程窗口、`SSH: ubuntu-vm` 与终端 `Hello, World!`
@@ -69,5 +80,5 @@ updated: 2026-12-21
 - 该版本 VS Code CLI 的 `code --remote ssh-remote+ubuntu-vm --install-extension ...` 实测把扩展装到了 Windows 本机而非远程；远程扩展需用虚拟机内 Server CLI（`.../server/bin/code-server --extensions-dir ~/.vscode-server/extensions --install-extension ms-vscode.cpptools --force`）安装，本机误装已卸载。
 - 本机存在全局快捷键冲突时，`Ctrl+Shift+B` 可能被其他程序截获；可使用 VS Code 菜单 `终端 → 运行生成任务...`。
 - 当前 IP 由 VMware NAT DHCP 分配；若虚拟机重启后地址变化，需同步更新 `C:\Users\23103\.ssh\config` 中 `Host ubuntu-vm` 的 `HostName`。
-- `/home/gec/host-project` 依赖用户级服务 `host-project-mount.service`，`Linger=no` 意味着要在 `gec` 登录后才会自动挂载；重启后若尚未登录该目录为空，登录桌面或 SSH 后恢复（重启场景未实测）。最稳定的入口仍是开机即自动挂载的 `/mnt/hgfs/iot-workspace`。
+- `/home/gec/host-project` 依赖用户级服务 `hgfs-workspace.service`，`Linger=no` 意味着要在 `gec` 登录后才会自动挂载；重启后若尚未登录该目录为空，登录桌面或 SSH 后恢复（重启场景未实测）。最稳定的入口仍是开机即自动挂载的 `/mnt/hgfs/iot-workspace`。
 - 共享目录内文件由 VMware 共享层呈现为 `root` 属主、`rwxrwxrwx`；在其中编译会在主机工作区直接生成产物，需及时清理临时文件。
