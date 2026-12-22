@@ -3,20 +3,58 @@
 #include <string.h>
 #include <unistd.h>
 #include <signal.h>
-#include <time.h>
 #include <errno.h>
+#include <pthread.h>
 #include <sys/types.h>
 #include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
 #include <netdb.h>
-#include <sys/select.h>
-#include <sys/time.h>
 
 #define BEMFA_HOST         "tcp.bemfa.com"
 #define BEMFA_PORT         "8344"
 #define BEMFA_TOPICS       "led002,dht004"
 #define DEFAULT_HEARTBEAT  60
+
+static int tcp_socket = -1;
+
+/* 打印服务器消息时脱敏 uid，避免私钥进入日志 */
+static void print_message(const char *msg)
+{
+    char safe[1024];
+    strncpy(safe, msg, sizeof(safe) - 1);
+    safe[sizeof(safe) - 1] = '\0';
+
+    char *p = strstr(safe, "uid=");
+    if (p != NULL) {
+        char *end = strchr(p, '&');
+        if (end != NULL) {
+            memmove(p + 8, end, strlen(end) + 1);
+            memcpy(p + 4, "****", 4);
+        } else {
+            memcpy(p + 4, "****", 4);
+            p[8] = '\0';
+        }
+    }
+    printf("收到消息: %s\n", safe);
+}
+
+/* 接收线程：专职读取服务器下发的消息 */
+static void *recv_thread(void *arg)
+{
+    (void)arg;
+    char buf[1024];
+
+    while (1) {
+        memset(buf, 0, sizeof(buf));
+        ssize_t n = recv(tcp_socket, buf, sizeof(buf) - 1, 0);
+        if (n <= 0) {
+            printf("服务器断开连接，接收线程退出\n");
+            break;
+        }
+        buf[n] = '\0';
+        print_message(buf);
+    }
+    return NULL;
+}
 
 int main(void)
 {
@@ -62,7 +100,7 @@ int main(void)
     }
 
     /* 2. 创建 TCP 套接字 */
-    int tcp_socket = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    tcp_socket = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if (tcp_socket == -1) {
         perror("socket create fail");
         freeaddrinfo(res);
@@ -92,41 +130,25 @@ int main(void)
     }
     printf("已发送订阅: topic=%s\n", BEMFA_TOPICS);
 
-    /* 5. 循环接收消息，并定时发送心跳保活 */
-    time_t last_ping = time(NULL);
-    char buf[1024];
+    /* 5. 创建接收线程，专职收消息 */
+    pthread_t tid;
+    ret = pthread_create(&tid, NULL, recv_thread, NULL);
+    if (ret != 0) {
+        fprintf(stderr, "pthread_create 失败: %s\n", strerror(ret));
+        close(tcp_socket);
+        return -1;
+    }
+    pthread_detach(tid);
+    printf("接收线程已启动\n");
 
+    /* 6. 主线程定时发送心跳保活 */
     while (1) {
-        fd_set readfds;
-        FD_ZERO(&readfds);
-        FD_SET(tcp_socket, &readfds);
-        struct timeval tv = {1, 0};   /* 每 1 秒检查一次是否该发心跳 */
-
-        int nready = select(tcp_socket + 1, &readfds, NULL, NULL, &tv);
-        if (nready > 0) {
-            ssize_t n = recv(tcp_socket, buf, sizeof(buf) - 1, 0);
-            if (n <= 0) {
-                printf("服务器断开连接\n");
-                break;
-            }
-            buf[n] = '\0';
-            printf("收到消息: %s\n", buf);
-        } else if (nready == 0) {
-            if (time(NULL) - last_ping >= heartbeat) {
-                if (send(tcp_socket, "ping\r\n", 6, 0) == -1) {
-                    perror("send heartbeat fail");
-                    break;
-                }
-                last_ping = time(NULL);
-                printf("已发送心跳 ping\n");
-            }
-        } else {
-            if (errno == EINTR) {
-                continue;
-            }
-            perror("select fail");
+        sleep(heartbeat);
+        if (send(tcp_socket, "ping\r\n", 6, 0) == -1) {
+            perror("send heartbeat fail");
             break;
         }
+        printf("已发送心跳 ping\n");
     }
 
     close(tcp_socket);
