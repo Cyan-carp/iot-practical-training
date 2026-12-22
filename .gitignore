@@ -10,6 +10,10 @@
 
 # 本地编译产物（源码与 VS Code 配置入库）
 /src/hello
+/src/tcp_client
+
+# 本地私钥配置（.env.example 模板入库，真实 .env 不入库）
+/src/.env
 
 # 系统与临时文件
 .DS_Store
