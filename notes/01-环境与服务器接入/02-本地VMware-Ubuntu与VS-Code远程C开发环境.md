@@ -22,11 +22,13 @@ updated: 2026-12-21
 | VS Code | 实测已自动更新为 1.151.1（任务开始时 CLI 显示 1.148.0）；Remote-SSH 0.128.0；本机未安装 `ms-vscode.cpptools` |
 | Remote-SSH 设置 | `remote.SSH.remotePlatform.ubuntu-vm = "linux"`；`remote.SSH.connectTimeout = 120` |
 | 远程扩展 | 虚拟机 `/home/gec/.vscode-server/extensions`：`ms-vscode.cpptools@1.35.6`（linux-x64），以及 VS Code 自动同步的 `ms-ceintl.vscode-language-pack-zh-hans@1.148.2026121910` |
-| 示例工程 | `/home/gec/gcc-demo/`：`hello.c`、`.vscode/tasks.json`、`.vscode/launch.json`；编译产物 `hello` |
+| 示例工程 | 当前以工作区 `src/` 为准：`hello.c`、`.vscode/tasks.json`、`.vscode/launch.json`；早期本地演示目录 `/home/gec/gcc-demo/` 共享目录挂载后已不再使用（未删除，待清理） |
 | 主机共享目录 | VMware 共享文件夹 `iot-workspace` → 主机 `C:\Users\23103\Desktop\2026.12物联网实训`（读写）；虚拟机内自动挂载 `/mnt/hgfs/iot-workspace`；`/home/gec/host-project` 由用户级 systemd 服务 `hgfs-workspace.service` 在 `gec` 登录后自动同源挂载 |
 | ARM 交叉编译工具链 | `/usr/local/arm/5.4.0`（GCC 5.4.0，Buildroot 2016.11）；目标 `arm-none-linux-gnueabi`（Cortex-A15、软浮点、AAPCS、POSIX 线程，支持 C/C++/Fortran）；`arm-linux-gcc` 在 PATH；运行时库路径经 `/etc/ld.so.conf.d/arm-toolchain.conf` 指向工具链自带 `libmpfr.so.4` |
 
 ## 示例工程与 VS Code 任务
+
+当前示例工程位于工作区 `src/`（经共享目录在虚拟机内可见）；虚拟机本地的 `/home/gec/gcc-demo/` 为早期独立演示目录，共享目录挂载后已不再使用，其配置仅作历史参考，待清理。
 
 - `hello.c`：`printf("Hello, World!\n");`
 - `.vscode/tasks.json`：
@@ -61,9 +63,9 @@ updated: 2026-12-21
 | 端口与 SSH | `Test-NetConnection 192.168.253.128 -Port 22`；`ssh ubuntu-vm` 执行 `hostname`、`whoami`、`gcc --version`、`systemctl is-active ssh` | `TcpTestSucceeded=True`；`gec-ubuntu`、`gec`、gcc 11.4.0（`Ubuntu 11.4.0-1ubuntu1~22.04.3`）、`active` |
 | 密码备选认证 | `ssh -o BatchMode=yes -o PubkeyAuthentication=no -o PreferredAuthentications=password -o NumberOfPasswordPrompts=0 ubuntu-vm true` | `Permission denied (publickey,password).`（服务端同时提供公钥与密码认证方式） |
 | 远程扩展 | 虚拟机内 `code-server --extensions-dir ~/.vscode-server/extensions --list-extensions --show-versions` | `ms-vscode.cpptools@1.35.6`、`ms-ceintl.vscode-language-pack-zh-hans@1.148.2026121910`；Windows 本机 `ms-vscode.cpptools` 不存在 |
-| 编译运行（命令行） | `cd /home/gec/gcc-demo && gcc -g -Wall -Wextra -o hello hello.c && ./hello` | 退出码 0，输出 `Hello, World!` |
-| VS Code 界面 | 远程窗口标题 `gcc-demo [SSH: ubuntu-vm] - Visual Studio Code`；状态栏左下角 `SSH: ubuntu-vm`；菜单 `终端 → 运行生成任务...` 执行默认任务 | 终端显示正在执行 `bash -c 'gcc -g -Wall -Wextra -o hello hello.c && ./hello'`，随后输出 `Hello, World!` |
-| VS Code 调试器配置 | `.vscode/launch.json` JSON 校验；`/usr/bin/gdb` 存在（GNU gdb 12.1）；`gdb -batch -ex "break main" -ex "run" -ex "continue" ./hello` | 配置已写入、JSON 合法；gdb 在 `main` 命中断点后继续运行，输出 `Hello, World!` 并正常退出；图形界面 F5 调试未单独触发 |
+| 编译运行（命令行，历史 gcc-demo） | `cd /home/gec/gcc-demo && gcc -g -Wall -Wextra -o hello hello.c && ./hello` | 退出码 0，输出 `Hello, World!` |
+| VS Code 界面（历史 gcc-demo） | 远程窗口标题 `gcc-demo [SSH: ubuntu-vm] - Visual Studio Code`；状态栏左下角 `SSH: ubuntu-vm`；菜单 `终端 → 运行生成任务...` 执行默认任务 | 终端显示正在执行 `bash -c 'gcc -g -Wall -Wextra -o hello hello.c && ./hello'`，随后输出 `Hello, World!` |
+| VS Code 调试器配置（历史 gcc-demo） | `.vscode/launch.json` JSON 校验；`/usr/bin/gdb` 存在（GNU gdb 12.1）；`gdb -batch -ex "break main" -ex "run" -ex "continue" ./hello` | 配置已写入、JSON 合法；gdb 在 `main` 命中断点后继续运行，输出 `Hello, World!` 并正常退出；图形界面 F5 调试未单独触发 |
 | 共享目录配置 | 主机 `Select-String` 检查 `.vmx` 中 `sharedFolder`；虚拟机 `vmware-hgfsclient`、`mount \| grep hgfs`、`/etc/fstab` | `.vmx` 中共享文件夹启用、读写，主机路径 `C:\Users\23103\Desktop\2026.12物联网实训`，`guestName "iot-workspace"`；`vmware-hgfsclient` 输出 `iot-workspace`；`vmhgfs-fuse` 挂载于 `/mnt/hgfs`（root，自动）与 `/home/gec/host-project`（gec，同源） |
 | 共享目录持久化 | 虚拟机 `systemctl --user is-enabled host-project-mount.service`；`systemctl --user restart host-project-mount.service`；`systemctl --user status` | `enabled`（`~/.config/systemd/user/default.target.wants/` 软链已创建）；单元文件已去除 CRLF 为 LF；重启服务后 `ExecStart` 退出码 0（当前挂载点已由手动进程挂载，`mountpoint -q` 为真故跳过挂载，服务转 `inactive (dead)` 属正常）；**未实际重启虚拟机验证** |
 | 共享目录内 gcc 编译运行 | 分别在 `/mnt/hgfs/iot-workspace/_share_gcc_test`、`/home/gec/host-project/_share_gcc_test` 写入 `t.c`，执行 `gcc -Wall -Wextra -o t t.c && ./t`，随后 `rm -rf` 测试目录 | 两处均编译运行成功（输出 `shared gcc ok` / `host-project gcc ok`，退出码 0）；测试目录已删除，主机工作区无 `_share*` 残留 |
@@ -81,4 +83,5 @@ updated: 2026-12-21
 - 本机存在全局快捷键冲突时，`Ctrl+Shift+B` 可能被其他程序截获；可使用 VS Code 菜单 `终端 → 运行生成任务...`。
 - 当前 IP 由 VMware NAT DHCP 分配；若虚拟机重启后地址变化，需同步更新 `C:\Users\23103\.ssh\config` 中 `Host ubuntu-vm` 的 `HostName`。
 - `/home/gec/host-project` 依赖用户级服务 `hgfs-workspace.service`，`Linger=no` 意味着要在 `gec` 登录后才会自动挂载；重启后若尚未登录该目录为空，登录桌面或 SSH 后恢复（重启场景未实测）。最稳定的入口仍是开机即自动挂载的 `/mnt/hgfs/iot-workspace`。
+- 虚拟机本地 `/home/gec/gcc-demo` 为共享目录挂载前的独立演示目录，现已无用途（待清理，本次未执行虚拟机操作）；当前示例工程与验证以工作区 `src/` 为准。
 - 共享目录内文件由 VMware 共享层呈现为 `root` 属主、`rwxrwxrwx`；在其中编译会在主机工作区直接生成产物，需及时清理临时文件。
