@@ -5,33 +5,52 @@
 #include <signal.h>
 #include <errno.h>
 #include <pthread.h>
+#include <time.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
 
-#define BEMFA_HOST         "tcp.bemfa.com"
-#define BEMFA_PORT         "8344"
-#define BEMFA_TOPICS       "led002,dht004"
-#define DEFAULT_HEARTBEAT  60
+#define BEMFA_HOST           "tcp.bemfa.com"
+#define BEMFA_PORT           "8344"
+#define BEMFA_TOPICS         "led002,dht004"
+#define BEMFA_SENSOR_TOPIC   "dht004"
+#define BEMFA_LED_TOPIC      "led002"
+#define DEFAULT_HEARTBEAT    60
+#define DEFAULT_PUBLISH      10
 
 static int tcp_socket = -1;
+static char g_uid[128] = {0};
+static pthread_mutex_t send_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* 打印服务器消息时脱敏 uid，避免私钥进入日志 */
+/* 多线程共享同一 socket，加锁发送，避免报文交错 */
+static int safe_send(const char *data)
+{
+    pthread_mutex_lock(&send_mutex);
+    ssize_t n = send(tcp_socket, data, strlen(data), 0);
+    pthread_mutex_unlock(&send_mutex);
+    return (n == -1) ? -1 : 0;
+}
+
+/* 打印服务器消息时脱敏所有 uid，避免粘包时私钥漏进日志 */
 static void print_message(const char *msg)
 {
     char safe[1024];
     strncpy(safe, msg, sizeof(safe) - 1);
     safe[sizeof(safe) - 1] = '\0';
 
-    char *p = strstr(safe, "uid=");
-    if (p != NULL) {
-        char *end = strchr(p, '&');
-        if (end != NULL) {
-            memmove(p + 8, end, strlen(end) + 1);
-            memcpy(p + 4, "****", 4);
+    char *p = safe;
+    while ((p = strstr(p, "uid=")) != NULL) {
+        char *val = p + 4;
+        char *end = strchr(val, '&');
+        if (end == NULL) {
+            end = val + strlen(val);
+        }
+        if (end - val > 4) {
+            memmove(val + 4, end, strlen(end) + 1);
+            memcpy(val, "****", 4);
+            p = val + 4;
         } else {
-            memcpy(p + 4, "****", 4);
-            p[8] = '\0';
+            p = end;
         }
     }
     printf("收到消息: %s\n", safe);
@@ -52,6 +71,43 @@ static void *recv_thread(void *arg)
         }
         buf[n] = '\0';
         print_message(buf);
+    }
+    return NULL;
+}
+
+/* 发布线程：每 interval 秒向传感器与灯光主题各发布一次数据 */
+static void *publish_thread(void *arg)
+{
+    int interval = *(int *)arg;
+    srand((unsigned int)time(NULL) ^ (unsigned int)pthread_self());
+
+    char cmd[512];
+    char msg[128];
+
+    while (1) {
+        /* 温湿度用随机数模拟，按小程序格式 on#温度#湿度 发送（# 分隔，温度浮点、湿度整数） */
+        float temp = 20.0f + (rand() % 151) / 10.0f;
+        unsigned int humi = 40 + rand() % 41;
+        snprintf(msg, sizeof(msg), "on#%f#%u", temp, humi);
+        snprintf(cmd, sizeof(cmd), "cmd=2&uid=%s&topic=%s&msg=%s\r\n",
+                 g_uid, BEMFA_SENSOR_TOPIC, msg);
+        if (safe_send(cmd) == -1) {
+            perror("publish sensor fail");
+            break;
+        }
+        printf("已发布传感器数据: topic=%s msg=%s\n", BEMFA_SENSOR_TOPIC, msg);
+
+        /* 灯光主题：模拟开关状态 on/off */
+        const char *state = (rand() % 2) ? "on" : "off";
+        snprintf(cmd, sizeof(cmd), "cmd=2&uid=%s&topic=%s&msg=%s\r\n",
+                 g_uid, BEMFA_LED_TOPIC, state);
+        if (safe_send(cmd) == -1) {
+            perror("publish led fail");
+            break;
+        }
+        printf("已发布灯光数据: topic=%s msg=%s\n", BEMFA_LED_TOPIC, state);
+
+        sleep(interval);
     }
     return NULL;
 }
@@ -80,12 +136,19 @@ int main(void)
         fprintf(stderr, "错误：请在 .env 中设置 BEMFA_UID，或设置环境变量 BEMFA_UID\n");
         return -1;
     }
+    strncpy(g_uid, uid, sizeof(g_uid) - 1);
+    g_uid[sizeof(g_uid) - 1] = '\0';
 
-    /* 心跳间隔，默认 60 秒；可用 BEMFA_HEARTBEAT 覆盖 */
+    /* 心跳与发布间隔，均可用环境变量覆盖 */
     int heartbeat = DEFAULT_HEARTBEAT;
     const char *hb = getenv("BEMFA_HEARTBEAT");
     if (hb != NULL && atoi(hb) > 0) {
         heartbeat = atoi(hb);
+    }
+    int publish_interval = DEFAULT_PUBLISH;
+    const char *pi = getenv("BEMFA_PUBLISH");
+    if (pi != NULL && atoi(pi) > 0) {
+        publish_interval = atoi(pi);
     }
 
     /* 1. 解析服务器域名 */
@@ -120,31 +183,39 @@ int main(void)
     /* 服务器断开时 send 会触发 SIGPIPE，这里忽略，改为检查返回值 */
     signal(SIGPIPE, SIG_IGN);
 
-    /* 4. 订阅两个主题（一次最多可订阅 8 个主题） */
+    /* 4. 订阅传感器与灯光两个主题（一次最多可订阅 8 个主题） */
     char cmd[512];
-    snprintf(cmd, sizeof(cmd), "cmd=1&uid=%s&topic=%s\r\n", uid, BEMFA_TOPICS);
-    if (send(tcp_socket, cmd, strlen(cmd), 0) == -1) {
+    snprintf(cmd, sizeof(cmd), "cmd=1&uid=%s&topic=%s\r\n", g_uid, BEMFA_TOPICS);
+    if (safe_send(cmd) == -1) {
         perror("send subscribe fail");
         close(tcp_socket);
         return -1;
     }
     printf("已发送订阅: topic=%s\n", BEMFA_TOPICS);
 
-    /* 5. 创建接收线程，专职收消息 */
-    pthread_t tid;
-    ret = pthread_create(&tid, NULL, recv_thread, NULL);
+    /* 5. 创建接收线程与发布线程 */
+    pthread_t recv_tid, pub_tid;
+    ret = pthread_create(&recv_tid, NULL, recv_thread, NULL);
     if (ret != 0) {
-        fprintf(stderr, "pthread_create 失败: %s\n", strerror(ret));
+        fprintf(stderr, "pthread_create(recv) 失败: %s\n", strerror(ret));
         close(tcp_socket);
         return -1;
     }
-    pthread_detach(tid);
-    printf("接收线程已启动\n");
+    pthread_detach(recv_tid);
+
+    ret = pthread_create(&pub_tid, NULL, publish_thread, &publish_interval);
+    if (ret != 0) {
+        fprintf(stderr, "pthread_create(publish) 失败: %s\n", strerror(ret));
+        close(tcp_socket);
+        return -1;
+    }
+    pthread_detach(pub_tid);
+    printf("接收线程与发布线程已启动（发布周期 %d 秒）\n", publish_interval);
 
     /* 6. 主线程定时发送心跳保活 */
     while (1) {
         sleep(heartbeat);
-        if (send(tcp_socket, "ping\r\n", 6, 0) == -1) {
+        if (safe_send("ping\r\n") == -1) {
             perror("send heartbeat fail");
             break;
         }
