@@ -1,0 +1,9 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "温湿度传感器",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#f4f6f8",
+  "backgroundColorTop": "#f4f6f8",
+  "backgroundColorBottom": "#f4f6f8",
+  "backgroundTextStyle": "dark"
+}

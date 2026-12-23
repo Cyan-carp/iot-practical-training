@@ -1,0 +1,210 @@
+<view class="page theme-{{theme}}">
+  <view class="topbar">
+    <view class="topbar-inner" style="padding-top: {{statusBarHeight}}px;">
+      <view class="topbar-row" style="height: {{navHeight}}px; padding-right: {{navRight}}px;">
+        <view class="icon-btn topbar-back" bindtap="goBack" hover-class="icon-btn-hover" aria-role="button" aria-label="返回">
+          <view class="icon icon-back"></view>
+        </view>
+        <text class="topbar-title">{{name}}</text>
+        <view class="topbar-right">
+          <view class="icon-btn" bindtap="toggleTheme" hover-class="icon-btn-hover" aria-role="button" aria-label="{{theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}}">
+            <view class="icon icon-theme"></view>
+          </view>
+          <view class="icon-btn" bindtap="manualRefresh" hover-class="icon-btn-hover" aria-role="button" aria-label="刷新数据">
+            <view class="icon icon-refresh {{refreshing ? 'spin' : ''}}"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="content">
+    <view wx:if="{{needUid}}" class="card">
+      <view class="card-head">
+        <text class="card-title">尚未连接</text>
+        <text class="card-sub">巴法云 · TCP</text>
+      </view>
+      <view class="card-body">
+        <view class="setup-tip">请先在设备页输入巴法云用户私钥（UID）保存后再查看设备详情。</view>
+        <button class="btn btn-primary setup-btn" hover-class="btn-hover" bindtap="goBack">返回设备页</button>
+      </view>
+    </view>
+
+    <view wx:elif="{{missingTopic}}" class="card">
+      <view class="card-head">
+        <text class="card-title">{{title}}</text>
+        <text class="card-sub">未接入</text>
+      </view>
+      <view class="card-body">
+        <view class="setup-tip">在巴法云控制台添加对应主题后，返回设备页刷新即可自动同步显示设备卡片。</view>
+        <button class="btn btn-primary setup-btn" hover-class="btn-hover" bindtap="goBack">返回设备页</button>
+      </view>
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{errorMsg}}" class="error-box" aria-role="alert">
+        <text class="error-text">更新失败：{{errorMsg}}</text>
+        <text class="error-action" bindtap="manualRefresh">重试</text>
+      </view>
+      <view wx:if="{{!loaded && !errorMsg}}" class="loading-note" aria-role="status">正在读取设备数据…</view>
+
+      <view class="status-row">
+        <view class="chip is-{{onlineTone}}">
+          <view class="chip-dot"></view>
+          <text>{{onlineLabel}}</text>
+        </view>
+        <text class="status-meta">主题 {{topic}} · 每 {{pollInterval}} 秒更新</text>
+      </view>
+
+      <view class="card hero-card">
+        <view class="hero-circle {{heroOn ? 'is-on' : ''}}">
+          <view class="icon {{heroIcon}} hero-icon"></view>
+        </view>
+        <text class="hero-state">{{heroState}}</text>
+        <text class="hero-sub">{{name}} · {{topic}}</text>
+        <text class="hero-time num">最后上报 {{updateTime}}</text>
+      </view>
+
+      <block wx:if="{{role === 'buzzer'}}">
+        <view class="card">
+          <view class="card-head">
+            <text class="card-title">电源</text>
+            <text class="card-sub">{{switchBusy ? '正在下发指令…' : (switchKnown ? (switchOn ? '当前已开启' : '当前已关闭') : '等待设备状态')}}</text>
+          </view>
+          <view class="card-body">
+            <view class="control-row">
+              <view class="control-main">
+                <view class="control-name">{{name}}</view>
+                <view class="control-desc">主题 {{topic}} · TCP · 控制结果以设备最新状态为准</view>
+              </view>
+              <view
+                class="toggle {{switchOn ? 'is-on' : ''}} {{switchBusy ? 'is-disabled' : ''}}"
+                bindtap="onSwitchToggle"
+                aria-role="switch"
+                aria-checked="{{switchOn}}"
+                aria-disabled="{{switchBusy}}"
+                aria-label="{{name}}开关"
+              >
+                <view class="toggle-knob"></view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <block wx:elif="{{role === 'rgb'}}">
+        <view class="card">
+          <view class="card-head">
+            <text class="card-title">颜色</text>
+            <text class="card-sub">{{rgbBusy ? '正在下发指令…' : (rgbKnown ? (rgbOn ? '当前已开启' : '当前已关闭') : '等待设备状态')}}</text>
+          </view>
+          <view class="card-body">
+            <view class="rgb-palette">
+              <view
+                wx:for="{{rgbColors}}"
+                wx:key="hex"
+                class="rgb-item"
+                data-hex="{{item.hex}}"
+                bindtap="onRgbColorTap"
+                aria-role="button"
+                aria-label="{{item.name}}色"
+              >
+                <view
+                  class="rgb-swatch {{rgbActiveHex === item.hex && rgbOn ? 'is-active' : ''}}"
+                  style="background: #{{item.hex}};"
+                ></view>
+                <text class="rgb-name">{{item.name}}</text>
+              </view>
+              <view class="rgb-off" bindtap="onRgbOffTap" aria-role="button" aria-label="关闭 RGB 灯">关闭</view>
+            </view>
+            <view class="panel-note">主题 {{topic}} · TCP · 下发 6 位十六进制颜色（如 ff0000）或 off。</view>
+          </view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="card">
+          <view class="card-head">
+            <text class="card-title">最新消息</text>
+            <text class="card-sub">主题 {{topic}}</text>
+          </view>
+          <view class="card-body">
+            <view class="latest-value num">{{latestMsg}}</view>
+          </view>
+        </view>
+
+        <view class="card">
+          <view class="card-head">
+            <text class="card-title">快捷指令</text>
+            <text class="card-sub">TCP 消息</text>
+          </view>
+          <view class="card-body">
+            <view class="quick-row">
+              <button class="btn btn-primary" hover-class="btn-hover" data-msg="on" bindtap="onQuickSend">发送 on</button>
+              <button class="btn" hover-class="btn-hover" data-msg="off" bindtap="onQuickSend">发送 off</button>
+            </view>
+            <view class="panel-note">通用设备只展示最新消息并提供 on / off 快捷发送。</view>
+          </view>
+        </view>
+      </block>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">设备名称</text>
+          <text class="card-sub">仅保存在本机</text>
+        </view>
+        <view class="card-body">
+          <view class="name-row">
+            <input
+              class="field name-field"
+              type="text"
+              maxlength="12"
+              placeholder="请输入设备名称"
+              placeholder-class="field-placeholder"
+              value="{{nameDraft}}"
+              bindinput="onNameInput"
+              bindconfirm="saveName"
+              confirm-type="done"
+            />
+            <button class="btn btn-primary name-btn" hover-class="btn-hover" bindtap="saveName">保存</button>
+          </view>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">设备信息</text>
+          <text class="card-sub">连接与状态</text>
+        </view>
+        <view class="card-body kv-body">
+          <view class="kv-row">
+            <text class="kv-key">设备主题</text>
+            <text class="kv-val num">{{topic}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">协议类型</text>
+            <text class="kv-val">TCP（type=3）</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">在线状态</text>
+            <text class="kv-val">{{onlineLabel}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">最近上报</text>
+            <text class="kv-val num">{{updateTime}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">轮询周期</text>
+            <text class="kv-val num">每 {{pollInterval}} 秒</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">最新消息</text>
+            <text class="kv-val num">{{latestMsg}}</text>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view class="site-foot">巴法云提供数据服务 · 下拉页面可手动刷新</view>
+  </view>
+</view>

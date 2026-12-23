@@ -1,0 +1,114 @@
+<view class="page page-tab theme-{{theme}}">
+  <view class="topbar">
+    <view class="topbar-inner" style="padding-top: {{statusBarHeight}}px;">
+      <view class="topbar-row" style="height: {{navHeight}}px; padding-right: {{navRight}}px;">
+        <text class="topbar-title">设备信息</text>
+        <view class="topbar-right">
+          <view class="icon-btn" bindtap="toggleTheme" hover-class="icon-btn-hover" aria-role="button" aria-label="{{theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}}">
+            <view class="icon icon-theme"></view>
+          </view>
+          <view class="icon-btn" bindtap="manualRefresh" hover-class="icon-btn-hover" aria-role="button" aria-label="刷新数据">
+            <view class="icon icon-refresh {{refreshing ? 'spin' : ''}}"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="content">
+    <view wx:if="{{needUid}}" class="card">
+      <view class="card-head">
+        <text class="card-title">尚未连接</text>
+        <text class="card-sub">巴法云 · TCP</text>
+      </view>
+      <view class="card-body">
+        <view class="setup-tip">请先在设备页输入巴法云用户私钥（UID）保存后再查看设备信息。</view>
+        <button class="btn btn-primary setup-btn" hover-class="btn-hover" bindtap="switchToDevices">前往设备页</button>
+      </view>
+    </view>
+
+    <block wx:else>
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">设备信息</text>
+          <text class="card-sub">连接与采集</text>
+        </view>
+        <view class="card-body kv-body">
+          <view class="kv-row">
+            <text class="kv-key">传感器主题</text>
+            <text class="kv-val num">{{sensorTopic}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">灯光主题</text>
+            <text class="kv-val num">{{ledTopic}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">协议类型</text>
+            <text class="kv-val">TCP（type=3）</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">轮询周期</text>
+            <text class="kv-val num">每 {{pollInterval}} 秒</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">云端设备</text>
+            <text class="kv-val num">{{deviceCount}} 台</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">最近同步</text>
+            <text class="kv-val num">{{syncTime}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">连接私钥</text>
+            <text class="kv-val">已保存至本机</text>
+          </view>
+        </view>
+        <view class="card-foot">
+          <button class="btn" hover-class="btn-hover" bindtap="clearUid">更换连接私钥</button>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">已同步设备</text>
+          <text class="card-sub">{{deviceCount}} 台</text>
+        </view>
+        <view class="card-body">
+          <view wx:if="{{syncError}}" class="error-box" aria-role="alert">
+            <text class="error-text">云端同步失败：{{syncError}}</text>
+            <text class="error-action" bindtap="manualRefresh">重试</text>
+          </view>
+          <view wx:if="{{loading && !devices.length}}" class="loading-note" aria-role="status">正在同步云端设备…</view>
+          <view wx:elif="{{!devices.length && !syncError}}" class="loading-note">暂未读取到设备主题</view>
+          <view wx:if="{{devices.length}}" class="sync-list">
+            <view wx:for="{{devices}}" wx:key="topic" class="sync-item">
+              <view class="sync-name-row">
+                <text class="control-name">{{item.name}}</text>
+                <view class="chip is-{{item.onlineTone}}">
+                  <view class="chip-dot"></view>
+                  <text>{{item.onlineLabel}}</text>
+                </view>
+              </view>
+              <view class="sync-desc">{{item.typeLabel}} · {{item.topic}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view class="site-foot">巴法云提供数据服务 · 下拉页面可手动刷新</view>
+  </view>
+
+  <view class="bottom-nav">
+    <view class="bottom-nav-inner">
+      <view class="nav-item {{pageName === 'devices' ? 'is-active' : ''}}" bindtap="switchToDevices" aria-role="button" aria-label="设备">
+        <view class="icon nav-icon icon-devices"></view>
+        <text>设备</text>
+      </view>
+      <view class="nav-item {{pageName === 'info' ? 'is-active' : ''}}" bindtap="switchToInfo" aria-role="button" aria-label="设备信息">
+        <view class="icon nav-icon icon-info"></view>
+        <text>设备信息</text>
+      </view>
+    </view>
+  </view>
+</view>

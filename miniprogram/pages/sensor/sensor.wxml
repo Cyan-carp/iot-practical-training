@@ -1,0 +1,141 @@
+<view class="page theme-{{theme}}">
+  <view class="topbar">
+    <view class="topbar-inner" style="padding-top: {{statusBarHeight}}px;">
+      <view class="topbar-row" style="height: {{navHeight}}px; padding-right: {{navRight}}px;">
+        <view class="icon-btn topbar-back" bindtap="goBack" hover-class="icon-btn-hover" aria-role="button" aria-label="返回">
+          <view class="icon icon-back"></view>
+        </view>
+        <text class="topbar-title">{{name}}</text>
+        <view class="topbar-right">
+          <view class="icon-btn" bindtap="toggleTheme" hover-class="icon-btn-hover" aria-role="button" aria-label="{{theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}}">
+            <view class="icon icon-theme"></view>
+          </view>
+          <view class="icon-btn" bindtap="manualRefresh" hover-class="icon-btn-hover" aria-role="button" aria-label="刷新数据">
+            <view class="icon icon-refresh {{refreshing ? 'spin' : ''}}"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="content">
+    <view wx:if="{{needUid}}" class="card">
+      <view class="card-head">
+        <text class="card-title">尚未连接</text>
+        <text class="card-sub">巴法云 · TCP</text>
+      </view>
+      <view class="card-body">
+        <view class="setup-tip">请先在首页输入巴法云用户私钥（UID）保存后再查看设备详情。</view>
+        <button class="btn btn-primary setup-btn" hover-class="btn-hover" bindtap="goHome">返回首页</button>
+      </view>
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{errorMsg}}" class="error-box" aria-role="alert">
+        <text class="error-text">更新失败：{{errorMsg}}</text>
+        <text class="error-action" bindtap="manualRefresh">重试</text>
+      </view>
+      <view wx:if="{{!loaded && !errorMsg}}" class="loading-note" aria-role="status">正在读取设备数据…</view>
+
+      <view class="status-row">
+        <view class="chip is-{{onlineTone}}">
+          <view class="chip-dot"></view>
+          <text>{{onlineLabel}}</text>
+        </view>
+        <text class="status-meta">主题 {{topic}} · 每 {{pollInterval}} 秒更新</text>
+      </view>
+
+      <view class="card hero-card">
+        <view class="hero-circle {{online ? 'is-on' : ''}}">
+          <view class="icon icon-thermo hero-icon"></view>
+        </view>
+        <text class="hero-state num">{{temperature}}<text class="hero-unit">℃</text></text>
+        <text class="hero-sub">{{name}} · 湿度 {{humidity}}%</text>
+        <text class="hero-time num">最后上报 {{updateTime}}</text>
+      </view>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">实时数据</text>
+          <text class="card-sub">主题 {{topic}}</text>
+        </view>
+        <view class="card-body">
+          <view class="metric-grid">
+            <view class="metric-tile">
+              <text class="metric-label">环境温度</text>
+              <view class="metric-value num">
+                <text>{{temperature}}</text>
+                <text class="metric-unit">℃</text>
+              </view>
+            </view>
+            <view class="metric-tile">
+              <text class="metric-label">环境湿度</text>
+              <view class="metric-value num">
+                <text>{{humidity}}</text>
+                <text class="metric-unit">%</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">设备名称</text>
+          <text class="card-sub">仅保存在本机</text>
+        </view>
+        <view class="card-body">
+          <view class="name-row">
+            <input
+              class="field name-field"
+              type="text"
+              maxlength="12"
+              placeholder="请输入设备名称"
+              placeholder-class="field-placeholder"
+              value="{{nameDraft}}"
+              bindinput="onNameInput"
+              bindconfirm="saveName"
+              confirm-type="done"
+            />
+            <button class="btn btn-primary name-btn" hover-class="btn-hover" bindtap="saveName">保存</button>
+          </view>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="card-head">
+          <text class="card-title">设备信息</text>
+          <text class="card-sub">连接与采集</text>
+        </view>
+        <view class="card-body kv-body">
+          <view class="kv-row">
+            <text class="kv-key">设备主题</text>
+            <text class="kv-val num">{{topic}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">协议类型</text>
+            <text class="kv-val">TCP（type=3）</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">在线状态</text>
+            <text class="kv-val">{{onlineLabel}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">最近上报</text>
+            <text class="kv-val num">{{updateTime}}</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">轮询周期</text>
+            <text class="kv-val num">每 {{pollInterval}} 秒</text>
+          </view>
+          <view class="kv-row">
+            <text class="kv-key">数据格式</text>
+            <text class="kv-val num">on#温度#湿度</text>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view class="site-foot">巴法云提供数据服务 · 下拉页面可手动刷新</view>
+  </view>
+</view>

@@ -1,0 +1,39 @@
+/* 设备信息页专属样式；公共样式见 app.wxss */
+
+.sync-list {
+  padding-bottom: 4rpx;
+}
+
+.sync-item {
+  padding: 18rpx 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.sync-item:first-child {
+  padding-top: 2rpx;
+  border-top: none;
+}
+
+.sync-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sync-name-row .control-name {
+  margin-right: 14rpx;
+}
+
+.sync-name-row .chip {
+  height: 36rpx;
+  padding: 0 12rpx;
+  font-size: 20rpx;
+}
+
+.sync-desc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: var(--ink-3);
+  word-break: break-all;
+}

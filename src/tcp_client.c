@@ -56,6 +56,48 @@ static void print_message(const char *msg)
     printf("收到消息: %s\n", safe);
 }
 
+/* 从推送报文中提取字段值（如 topic=led002&msg=on） */
+static void extract_field(const char *msg, const char *key, char *out, size_t size)
+{
+    out[0] = '\0';
+    const char *p = strstr(msg, key);
+    if (p == NULL) {
+        return;
+    }
+    p += strlen(key);
+    size_t i = 0;
+    while (*p != '\0' && *p != '&' && *p != '\r' && *p != '\n' && i + 1 < size) {
+        out[i++] = *p++;
+    }
+    out[i] = '\0';
+}
+
+/* 处理服务器推送：回显脱敏消息，并对灯光控制给出终端响应 */
+static void handle_message(const char *msg)
+{
+    print_message(msg);
+
+    char topic[64];
+    char payload[256];
+    extract_field(msg, "topic=", topic, sizeof(topic));
+    extract_field(msg, "msg=", payload, sizeof(payload));
+    if (topic[0] == '\0') {
+        return;
+    }
+
+    if (strcmp(topic, BEMFA_LED_TOPIC) == 0) {
+        if (strcmp(payload, "on") == 0) {
+            printf("终端响应: 灯光已打开 (topic=%s msg=on)\n", topic);
+        } else if (strcmp(payload, "off") == 0) {
+            printf("终端响应: 灯光已关闭 (topic=%s msg=off)\n", topic);
+        } else {
+            printf("终端响应: 收到灯光主题消息 msg=%s\n", payload);
+        }
+    } else if (strcmp(topic, BEMFA_SENSOR_TOPIC) == 0) {
+        printf("终端响应: 收到传感器主题消息 msg=%s\n", payload);
+    }
+}
+
 /* 接收线程：专职读取服务器下发的消息 */
 static void *recv_thread(void *arg)
 {
@@ -70,12 +112,12 @@ static void *recv_thread(void *arg)
             break;
         }
         buf[n] = '\0';
-        print_message(buf);
+        handle_message(buf);
     }
     return NULL;
 }
 
-/* 发布线程：每 interval 秒向传感器与灯光主题各发布一次数据 */
+/* 发布线程：每 interval 秒只向传感器主题发布数据；灯光主题由小程序/控制端下发，避免随机覆盖开关状态 */
 static void *publish_thread(void *arg)
 {
     int interval = *(int *)arg;
@@ -96,16 +138,6 @@ static void *publish_thread(void *arg)
             break;
         }
         printf("已发布传感器数据: topic=%s msg=%s\n", BEMFA_SENSOR_TOPIC, msg);
-
-        /* 灯光主题：模拟开关状态 on/off */
-        const char *state = (rand() % 2) ? "on" : "off";
-        snprintf(cmd, sizeof(cmd), "cmd=2&uid=%s&topic=%s&msg=%s\r\n",
-                 g_uid, BEMFA_LED_TOPIC, state);
-        if (safe_send(cmd) == -1) {
-            perror("publish led fail");
-            break;
-        }
-        printf("已发布灯光数据: topic=%s msg=%s\n", BEMFA_LED_TOPIC, state);
 
         sleep(interval);
     }
@@ -210,7 +242,7 @@ int main(void)
         return -1;
     }
     pthread_detach(pub_tid);
-    printf("接收线程与发布线程已启动（发布周期 %d 秒）\n", publish_interval);
+    printf("接收线程与发布线程已启动（传感器发布周期 %d 秒，灯光由控制端下发）\n", publish_interval);
 
     /* 6. 主线程定时发送心跳保活 */
     while (1) {

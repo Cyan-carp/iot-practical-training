@@ -1,0 +1,20 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/info/info",
+    "pages/light/light",
+    "pages/sensor/sensor",
+    "pages/device/device"
+  ],
+  "window": {
+    "navigationBarTitleText": "设备智能运维",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f4f6f8",
+    "backgroundColorTop": "#f4f6f8",
+    "backgroundColorBottom": "#f4f6f8",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

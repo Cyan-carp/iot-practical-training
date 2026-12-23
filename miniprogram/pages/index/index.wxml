@@ -1,0 +1,193 @@
+<view class="page page-tab theme-{{theme}}">
+  <view class="topbar">
+    <view class="topbar-inner" style="padding-top: {{statusBarHeight}}px;">
+      <view class="topbar-row" style="height: {{navHeight}}px; padding-right: {{navRight}}px;">
+        <text class="topbar-title">设备智能运维</text>
+        <view class="topbar-right">
+          <view class="live is-{{deviceTone}}" aria-label="设备{{deviceLabel}}">
+            <view class="live-dot"></view>
+            <text class="live-text">{{deviceLabel}}</text>
+          </view>
+          <view class="icon-btn" bindtap="toggleTheme" hover-class="icon-btn-hover" aria-role="button" aria-label="{{theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}}">
+            <view class="icon icon-theme"></view>
+          </view>
+          <view class="icon-btn" bindtap="manualRefresh" hover-class="icon-btn-hover" aria-role="button" aria-label="刷新数据">
+            <view class="icon icon-refresh {{refreshing ? 'spin' : ''}}"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="content">
+    <view wx:if="{{needUid}}" class="card">
+      <view class="card-head">
+        <text class="card-title">连接配置</text>
+        <text class="card-sub">巴法云 · TCP</text>
+      </view>
+      <view class="card-body">
+        <view class="setup-tip">请输入巴法云用户私钥（UID）。私钥仅保存在本机缓存，不会上传，也不会写入代码仓库。</view>
+        <input
+          class="field"
+          type="text"
+          placeholder="请输入用户私钥 UID"
+          placeholder-class="field-placeholder"
+          value="{{uid}}"
+          bindinput="onUidInput"
+          bindconfirm="saveUid"
+          confirm-type="done"
+        />
+        <button class="btn btn-primary setup-btn" hover-class="btn-hover" bindtap="saveUid">保存并连接</button>
+      </view>
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{errorMsg}}" class="error-box" aria-role="alert">
+        <text class="error-text">更新失败：{{errorMsg}}</text>
+        <text class="error-action" bindtap="manualRefresh">重试</text>
+      </view>
+
+      <view wx:if="{{!loaded && !errorMsg}}" class="loading-note" aria-role="status">正在读取设备数据…</view>
+
+      <view class="section-head">
+        <text class="section-title">实时概览</text>
+        <text class="section-meta">每 {{pollInterval}} 秒自动更新</text>
+      </view>
+
+      <view wx:if="{{syncError}}" class="sync-note">云端设备同步失败：{{syncError}}</view>
+
+      <view
+        class="card sensor-card"
+        hover-class="card-pressed"
+        bindtap="openSensorDetail"
+        aria-role="button"
+        aria-label="查看{{sensorName}}详情"
+      >
+        <view class="sensor-grid">
+          <view class="sensor-metric">
+            <view class="stat-head">
+              <text class="stat-label">环境温度</text>
+              <view class="stat-icon icon-thermo"></view>
+            </view>
+            <view class="stat-value num">
+              <text>{{temperature}}</text>
+              <text class="stat-unit">℃</text>
+            </view>
+          </view>
+          <view class="sensor-sep"></view>
+          <view class="sensor-metric">
+            <view class="stat-head">
+              <text class="stat-label">环境湿度</text>
+              <view class="stat-icon icon-drop"></view>
+            </view>
+            <view class="stat-value num">
+              <text>{{humidity}}</text>
+              <text class="stat-unit">%</text>
+            </view>
+          </view>
+        </view>
+        <view class="stat-foot sensor-foot">
+          <text class="stat-name">{{sensorName}} · {{sensorTopic}}</text>
+          <view class="icon icon-chevron"></view>
+        </view>
+      </view>
+
+      <view class="stats">
+        <view
+          class="stat card"
+          hover-class="card-pressed"
+          bindtap="openSensorDetail"
+          aria-role="button"
+          aria-label="查看{{sensorName}}详情"
+        >
+          <view class="stat-head">
+            <view class="stat-head-main">
+              <text class="stat-label">设备状态</text>
+              <text class="device-topic num">{{sensorTopic}}</text>
+            </view>
+            <view class="stat-icon icon-wifi"></view>
+          </view>
+          <view class="stat-value stat-value--chip">
+            <view class="chip is-{{deviceTone}}">
+              <view class="chip-dot"></view>
+              <text>{{deviceLabel}}</text>
+            </view>
+          </view>
+          <view class="stat-foot">
+            <text class="stat-name">{{sensorName}}</text>
+            <view class="icon icon-chevron"></view>
+          </view>
+        </view>
+
+        <view
+          wx:for="{{deviceCards}}"
+          wx:key="key"
+          class="stat card stat-device"
+          hover-class="card-pressed"
+          bindtap="openDeviceDetail"
+          data-topic="{{item.topic}}"
+          data-role="{{item.role}}"
+          aria-role="button"
+          aria-label="查看{{item.name}}详情"
+        >
+          <view class="stat-head">
+            <view class="stat-head-main">
+              <text class="stat-label">{{item.title}}</text>
+              <text class="device-topic num">{{item.topicText}}</text>
+            </view>
+          </view>
+          <view class="device-control">
+            <view
+              wx:if="{{item.hasPower}}"
+              class="power-btn {{item.stateOn ? 'is-on' : ''}} {{item.stateBusy ? 'is-disabled' : ''}}"
+              catchtap="onCardPowerTap"
+              hover-class="power-btn-hover"
+              data-topic="{{item.topic}}"
+              aria-role="switch"
+              aria-checked="{{item.stateOn}}"
+              aria-disabled="{{item.stateBusy}}"
+              aria-label="{{item.name}}开关"
+            >
+              <view class="icon {{item.powerIcon}}"></view>
+            </view>
+            <view
+              wx:elif="{{item.role === 'rgb'}}"
+              class="device-badge device-badge--rgb {{item.stateOn ? 'is-on' : ''}}"
+              style="{{item.badgeStyle}}"
+            >
+              <view wx:if="{{!item.isRgbColor}}" class="icon {{item.iconClass}}"></view>
+            </view>
+            <view wx:else class="device-badge {{item.stateOn ? 'is-on' : ''}}">
+              <view class="icon {{item.iconClass}}"></view>
+            </view>
+          </view>
+          <view class="stat-value stat-value--chip">
+            <view class="chip is-{{item.stateTone}}">
+              <view class="chip-dot"></view>
+              <text>{{item.stateLabel}}</text>
+            </view>
+          </view>
+          <view class="stat-foot">
+            <text class="stat-name">{{item.name}}</text>
+            <view class="icon icon-chevron"></view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view class="site-foot">巴法云提供数据服务 · 下拉页面可手动刷新</view>
+  </view>
+
+  <view class="bottom-nav">
+    <view class="bottom-nav-inner">
+      <view class="nav-item {{pageName === 'devices' ? 'is-active' : ''}}" bindtap="switchToDevices" aria-role="button" aria-label="设备">
+        <view class="icon nav-icon icon-devices"></view>
+        <text>设备</text>
+      </view>
+      <view class="nav-item {{pageName === 'info' ? 'is-active' : ''}}" bindtap="switchToInfo" aria-role="button" aria-label="设备信息">
+        <view class="icon nav-icon icon-info"></view>
+        <text>设备信息</text>
+      </view>
+    </view>
+  </view>
+</view>

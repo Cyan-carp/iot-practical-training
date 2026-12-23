@@ -1,0 +1,40 @@
+/* 温湿度传感器详情页专属样式；公共令牌、卡片、主视觉与键值列表见 app.wxss */
+
+.metric-grid {
+  display: flex;
+  margin: 0 -10rpx;
+}
+
+.metric-tile {
+  flex: 1;
+  min-width: 0;
+  margin: 0 10rpx;
+  padding: 20rpx;
+  border: 1px solid var(--card-border);
+  border-radius: var(--r-md);
+  background: var(--card-soft);
+}
+
+.metric-label {
+  display: block;
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+.metric-value {
+  display: flex;
+  align-items: baseline;
+  margin-top: 12rpx;
+  font-size: 42rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.metric-unit {
+  margin-left: 6rpx;
+  font-size: 23rpx;
+  font-weight: 400;
+  color: var(--ink-3);
+}
