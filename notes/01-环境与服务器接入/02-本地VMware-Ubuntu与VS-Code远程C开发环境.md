@@ -1,7 +1,7 @@
 ---
 status: 现行
 scope: 本地 VMware Ubuntu 虚拟机的 SSH、VS Code Remote-SSH、gcc 示例环境与主机共享目录
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # 本地 VMware Ubuntu 与 VS Code 远程 C 开发环境
@@ -22,7 +22,7 @@ updated: 2026-12-21
 | VS Code | 实测已自动更新为 1.151.1（任务开始时 CLI 显示 1.148.0）；Remote-SSH 0.128.0；本机未安装 `ms-vscode.cpptools` |
 | Remote-SSH 设置 | `remote.SSH.remotePlatform.ubuntu-vm = "linux"`；`remote.SSH.connectTimeout = 120` |
 | 远程扩展 | 虚拟机 `/home/gec/.vscode-server/extensions`：`ms-vscode.cpptools@1.35.6`（linux-x64），以及 VS Code 自动同步的 `ms-ceintl.vscode-language-pack-zh-hans@1.148.2026121910` |
-| 示例工程 | 当前以工作区 `src/` 为准：`hello.c`、`.vscode/tasks.json`、`.vscode/launch.json`；早期本地演示目录 `/home/gec/gcc-demo/` 共享目录挂载后已不再使用（未删除，待清理） |
+| 示例工程 | 当前以工作区 `src/` 为准：`hello.c`、物联网云平台 TCP 接入示例 `tcp_client.c`（多线程订阅/周期发布/心跳，私钥从 `.env` 或环境变量读取）、`.vscode/tasks.json`、`.vscode/launch.json`；早期本地演示目录 `/home/gec/gcc-demo/` 共享目录挂载后已不再使用（未删除，待清理） |
 | 主机共享目录 | VMware 共享文件夹 `iot-workspace` → 主机 `C:\Users\23103\Desktop\2026.12物联网实训`（读写）；虚拟机内自动挂载 `/mnt/hgfs/iot-workspace`；`/home/gec/host-project` 由用户级 systemd 服务 `hgfs-workspace.service` 在 `gec` 登录后自动同源挂载 |
 | ARM 交叉编译工具链 | `/usr/local/arm/5.4.0`（GCC 5.4.0，Buildroot 2016.11）；目标 `arm-none-linux-gnueabi`（Cortex-A15、软浮点、AAPCS、POSIX 线程，支持 C/C++/Fortran）；`arm-linux-gcc` 在 PATH；运行时库路径经 `/etc/ld.so.conf.d/arm-toolchain.conf` 指向工具链自带 `libmpfr.so.4` |
 
