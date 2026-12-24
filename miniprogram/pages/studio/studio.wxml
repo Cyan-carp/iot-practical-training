@@ -1,0 +1,87 @@
+<view class="page theme-{{theme}}">
+  <view class="topbar">
+    <view class="topbar-inner" style="padding-top:{{statusBarHeight}}px">
+      <view class="topbar-row" style="height:{{navHeight}}px;padding-right:{{navRight}}px">
+        <view class="icon-btn topbar-back" bindtap="back" aria-label="返回"><view class="icon icon-back"></view></view>
+        <text class="topbar-title">智能中心</text>
+      </view>
+    </view>
+  </view>
+  <view class="content">
+    <view class="tabs" wx:if="{{!draft}}">
+      <view wx:for="{{tabs}}" wx:key="*this" class="{{item===tab?'selected':''}}" data-tab="{{item}}" bindtap="changeTab">{{labels[index]}}<text class="danger" wx:if="{{item==='logs' && unread}}"> {{unread}}</text></view>
+    </view>
+    <view class="notice danger" wx:if="{{syncError}}">{{syncError}}</view>
+    <block wx:if="{{draft}}">
+      <view class="card sheet">
+        <view class="line"><text class="card-title">{{draft.id?'编辑':'新建'}}{{tab==='rules'?'联动规则':'快捷场景'}}</text><text class="link" bindtap="cancel">取消</text></view>
+        <input class="field" maxlength="18" placeholder="输入名称" value="{{draft.name}}" bindinput="field" data-key="name"/>
+        <block wx:if="{{tab==='rules'}}">
+          <view class="notice">当 {{main}} 的读数满足以下条件</view>
+          <view class="line">
+            <picker range="{{metrics}}" value="{{draft.field==='humidity'?1:0}}" bindchange="field" data-key="field">{{draft.field==='humidity'?'湿度 %':'温度 ℃'}} ▾</picker>
+            <picker range="{{directions}}" value="{{draft.direction}}" bindchange="field" data-key="direction">{{directions[draft.direction]}} ▾</picker>
+          </view>
+          <view class="line"><text>触发阈值</text><input class="field" value="{{draft.limit}}" bindinput="field" data-key="limit"/></view>
+          <view class="line"><text>持续秒数</text><input class="field" type="number" value="{{draft.delay}}" bindinput="field" data-key="delay"/></view>
+          <view class="line"><text>恢复{{draft.direction?'至或高于':'至或低于'}}</text><input class="field" value="{{draft.reset}}" bindinput="field" data-key="reset"/></view>
+          <view class="notice">每次越线只触发一次，读数恢复后才可再次触发。持续时间填 0 表示立即触发。</view>
+        </block>
+      </view>
+      <view class="card sheet">
+        <view class="line"><text class="card-title">执行动作</text><text class="link" bindtap="chooseTarget">＋ 添加动作</text></view>
+        <view wx:for="{{actionLabels}}" wx:key="index" class="line"><text>{{item}}</text><text data-index="{{index}}" class="danger" bindtap="removeAction">移除</text></view>
+        <view class="notice">{{tab==='rules'?'留空时只记录告警。保存后请手动启用。':'至少选择一个设备。'}}同一设备只保留最后选定的动作。</view>
+        <block wx:if="{{targets}}">
+          <view class="line"><text>选择设备</text><text class="link" bindtap="closeTargets">收起</text></view>
+          <view wx:for="{{targets}}" wx:key="topic" class="line" data-index="{{index}}" bindtap="chooseAction"><text>{{item.name}} · {{item.topic}}</text><text class="link">{{item.onlineLabel}} ›</text></view>
+        </block>
+      </view>
+      <button class="btn btn-primary" bindtap="save">{{tab==='rules'?'保存并停用规则':'保存场景'}}</button>
+    </block>
+    <block wx:elif="{{tab==='rules' || tab==='scenes'}}">
+      <view class="notice" wx:if="{{tab==='rules'}}">仅在小程序前台运行。使用 {{main}} 在线时的新读数，离线期间不补执行。</view>
+      <view class="notice" wx:else>保存后可在首页一键执行。运行前会列出指令，离线设备将跳过。</view>
+      <button class="btn btn-primary" bindtap="edit">＋ 新建{{tab==='rules'?'联动规则':'快捷场景'}}</button>
+      <view wx:if="{{tab==='rules'?!rules.length:!scenes.length}}" class="loading-note">{{tab==='rules'?'试试设置高温提醒，或让蜂鸣器在超温时开启。':'把常用的灯光和蜂鸣器操作组合到一起。'}}</view>
+      <view wx:for="{{tab==='rules'?rules:scenes}}" wx:key="id" class="card sheet">
+        <view class="line">
+          <text class="card-title">{{item.name}}</text>
+          <switch wx:if="{{tab==='rules'}}" color="#2563eb" checked="{{item.enabled}}" data-id="{{item.id}}" bindchange="enable"/>
+          <text wx:else class="link" bindtap="run" data-id="{{item.id}}">执行 ›</text>
+        </view>
+        <view class="notice" wx:if="{{tab==='rules'}}">{{item.enabled?(item.latched?'已触发，等待恢复':'已启用'):'已停用'}} · {{item.condition}}</view>
+        <view>{{item.summary}}</view>
+        <view class="line"><text class="link" data-id="{{item.id}}" bindtap="edit">编辑</text><text class="danger" data-id="{{item.id}}" bindtap="remove">删除</text></view>
+      </view>
+    </block>
+    <block wx:elif="{{tab==='logs'}}">
+      <view class="line"><text>本机最近 300 条 · {{unread}} 条未读</text><text class="link" bindtap="markRead">全部已读</text></view>
+      <view class="tabs compact"><view wx:for="{{kinds}}" wx:key="*this" bindtap="filter" data-index="{{index}}" class="{{filter===index?'selected':''}}">{{item}}</view></view>
+      <view class="loading-note" wx:if="{{!events.length}}">暂无相关记录</view>
+      <view class="card sheet" wx:else>
+        <view class="event" wx:for="{{events}}" wx:key="id">
+          <view class="line"><text class="{{item.alert?'danger':'link'}}">{{item.alert && item.id>read?'● ':''}}{{item.kind}} · {{item.topic || '系统'}}</text><text class="stamp">{{item.time}}</text></view>
+          <view>{{item.title}}</view>
+        </view>
+      </view>
+      <button class="btn" wx:if="{{more}}" bindtap="more">加载更多</button>
+    </block>
+    <block wx:else>
+      <view class="notice">点击名称查看详情或改名。隐藏只影响首页卡片和“全部关闭”，已有场景及联动仍会执行。修改设备类型会停用关联规则。</view>
+      <view wx:for="{{devices}}" wx:key="topic" class="card sheet">
+        <view class="line" bindtap="detail" data-topic="{{item.topic}}" data-role="{{item.role}}"><text class="card-title">{{item.name}} ›</text><text>{{item.onlineLabel}}</text></view>
+        <view class="notice">{{item.topic}} · {{item.title}}</view>
+        <view class="line">
+          <text wx:if="{{item.fixed}}" class="stamp">预设类型</text>
+          <picker wx:else range="{{roleNames}}" value="{{item.type}}" bindchange="assign" data-topic="{{item.topic}}">{{roleNames[item.type]}} ▾</picker>
+          <block wx:if="{{item.topic!==main}}">
+            <text class="link" bindtap="layout" data-key="pinned" data-topic="{{item.topic}}">{{item.pinned?'取消置顶':'置顶'}}</text>
+            <text class="link" bindtap="layout" data-key="hidden" data-topic="{{item.topic}}">{{item.hidden?'恢复显示':'隐藏'}}</text>
+          </block>
+          <text class="stamp" wx:else>首页概览</text>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

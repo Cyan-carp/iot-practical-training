@@ -1,0 +1,9 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "智能中心",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#f4f6f8",
+  "backgroundColorTop": "#f4f6f8",
+  "backgroundColorBottom": "#f4f6f8",
+  "backgroundTextStyle": "dark"
+}

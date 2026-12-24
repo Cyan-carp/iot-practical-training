@@ -81,12 +81,13 @@ function parseSensor(raw) {
     return null;
   }
   const parts = raw.trim().split('#');
-  if (parts.length < 3) {
+  if (parts.length !== 3 || !/^(on|off)$/i.test(parts[0].trim()) ||
+      !parts.slice(1).every(v => /^-?[0-9]+([.][0-9]+)?$/.test(v.trim()))) {
     return null;
   }
   const temperature = Number(parts[1]);
   const humidity = Number(parts[2]);
-  if (!isFinite(temperature) || !isFinite(humidity)) {
+  if (!isFinite(temperature) || !isFinite(humidity) || humidity < 0 || humidity > 100 || temperature < -50 || temperature > 125) {
     return null;
   }
   return {
@@ -96,10 +97,10 @@ function parseSensor(raw) {
   };
 }
 
-// 最近消息时间在超时窗口内视为在线
+// 仅判断数据时效，在线状态由主题单独提供
 function isFresh(unix, timeout) {
   const ts = (unix || 0) * 1000;
-  return ts > 0 && Date.now() - ts <= timeout;
+  return ts > 0 && ts <= Date.now() + 5000 && Date.now() - ts <= timeout;
 }
 
 function normalizeName(raw, fallback) {
@@ -194,26 +195,20 @@ function classifyDevice(topic, meta) {
   const item = meta || {};
   const tid = String(item.deviceType || item.tid || '').toLowerCase();
   const text = (key + ' ' + String(item.name || '') + ' ' + tid).toLowerCase();
+  if (key && key === config.SENSOR_TOPIC) return 'sensor';
+  if (key && key === config.LED_TOPIC) return 'light';
+  if (key && key === config.BUZZER_TOPIC) return 'buzzer';
   if (key && key === config.RGB_TOPIC) {
     return 'rgb';
   }
   if (/rgb|color|彩|灯带|氛围/.test(text)) {
     return 'rgb';
   }
-  if (key && key === config.BUZZER_TOPIC) {
-    return 'buzzer';
-  }
   if (/buzz|beep|alarm|蜂鸣|警报|报警/.test(text)) {
     return 'buzzer';
   }
-  if (key && key === config.SENSOR_TOPIC) {
-    return 'sensor';
-  }
   if (tid === 'sensor' || /dht|temp|humid|sensor|温湿度|传感器/.test(text) || /004$/.test(key)) {
     return 'sensor';
-  }
-  if (key && key === config.LED_TOPIC) {
-    return 'light';
   }
   if (tid === 'light' || /led|light|lamp|灯/.test(text) || /002$/.test(key)) {
     return 'light';

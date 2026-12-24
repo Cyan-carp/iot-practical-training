@@ -7,7 +7,9 @@ const themeLib = require('../../utils/theme');
 
 const UID_STORAGE_KEY = 'bemfa_uid';
 
-Page({
+const hub = require('../../utils/hub');
+const live = require('../../utils/live');
+Page(Object.assign({}, live, {
   data: {
     theme: 'light',
     uid: '',
@@ -54,30 +56,6 @@ Page({
     }
   },
 
-  onShow() {
-    this.syncTheme();
-    this.syncName();
-    if (this.data.uid && !this.timer) {
-      this.startPolling();
-    }
-  },
-
-  onHide() {
-    this.stopPolling();
-  },
-
-  onUnload() {
-    this.stopPolling();
-  },
-
-  onPullDownRefresh() {
-    const tasks = [this.refresh(true)];
-    if (this.data.uid) {
-      tasks.push(this.loadTimers());
-    }
-    Promise.all(tasks).finally(() => wx.stopPullDownRefresh());
-  },
-
   syncTheme() {
     const theme = themeLib.getTheme();
     themeLib.applySystemTheme(theme);
@@ -110,109 +88,6 @@ Page({
     wx.reLaunch({ url: '/pages/index/index' });
   },
 
-  startPolling() {
-    this.stopPolling();
-    this.refresh();
-    this.timer = setInterval(() => this.refresh(), config.POLL_INTERVAL);
-  },
-
-  stopPolling() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  },
-
-  manualRefresh() {
-    if (!this.data.uid) {
-      return;
-    }
-    this.refresh(true);
-    this.loadTimers();
-  },
-
-  refresh(manual) {
-    const { uid } = this.data;
-    if (!uid || this.data.polling) {
-      return Promise.resolve();
-    }
-    this.setData({ polling: true, refreshing: !!manual });
-    const { SENSOR_TOPIC, BEMFA_TYPE, ONLINE_TIMEOUT } = config;
-    return Promise.all([
-      bemfa.getLatestMessage(uid, this.data.topic, BEMFA_TYPE),
-      bemfa.getLatestMessage(uid, SENSOR_TOPIC, BEMFA_TYPE).catch(() => null)
-    ]).then(([ledMsg, sensorMsg]) => {
-      if (this.data.uid !== uid) {
-        return;
-      }
-      const patch = { polling: false, refreshing: false, loaded: true, errorMsg: '' };
-      if (sensorMsg) {
-        const online = device.isFresh(sensorMsg.unix, ONLINE_TIMEOUT);
-        patch.online = online;
-        patch.onlineLabel = online ? '在线' : '离线';
-        patch.onlineTone = online ? 'ok' : 'warn';
-      } else {
-        patch.online = false;
-        patch.onlineLabel = '未知';
-        patch.onlineTone = 'idle';
-      }
-      if (ledMsg && typeof ledMsg.msg === 'string') {
-        const state = device.normalizeSwitch(ledMsg.msg);
-        patch.ledOn = state === 'on';
-        patch.ledKnown = !!state;
-        patch.updateTime = ledMsg.time || '--';
-      } else {
-        patch.ledOn = false;
-        patch.ledKnown = false;
-        patch.updateTime = '--';
-      }
-      this.setData(patch);
-    }).catch((err) => {
-      if (this.data.uid !== uid) {
-        return;
-      }
-      this.setData({
-        polling: false,
-        refreshing: false,
-        loaded: true,
-        errorMsg: (err && err.message) || '请求失败'
-      });
-    });
-  },
-
-  onLedToggle() {
-    const { uid, ledKnown, ledBusy } = this.data;
-    if (!uid || ledBusy) {
-      return;
-    }
-    if (!ledKnown) {
-      wx.showToast({ title: '暂未读取到灯光状态', icon: 'none' });
-      return;
-    }
-    this.controlLed(!this.data.ledOn);
-  },
-
-  controlLed(on) {
-    const { uid, ledBusy, topic } = this.data;
-    if (!uid || ledBusy) {
-      return;
-    }
-    const msg = on ? 'on' : 'off';
-    this.setData({ ledBusy: true });
-    wx.showLoading({ title: '下发中', mask: true });
-    bemfa.sendMessage(uid, topic, config.BEMFA_TYPE, msg)
-      .then(() => {
-        wx.hideLoading();
-        this.setData({ ledBusy: false, ledOn: on, ledKnown: true, errorMsg: '' });
-        wx.showToast({ title: on ? '已发送开灯指令' : '已发送关灯指令', icon: 'success' });
-      })
-      .catch((err) => {
-        wx.hideLoading();
-        this.setData({ ledBusy: false });
-        wx.showToast({ title: (err && err.message) || '下发失败', icon: 'none' });
-      });
-  },
-
   onNameInput(e) {
     this.setData({ nameDraft: e.detail.value });
   },
@@ -227,22 +102,24 @@ Page({
     const name = device.saveTopicName(topic, text, '照明灯光');
     this.setData({ name, nameDraft: name });
     if (uid && topic) {
-      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => {});
+      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('告警','名称已存本机，云端同步失败',topic,true));
     }
+    hub.log('操作','名称已保存',this.data.topic);
     wx.showToast({ title: '名称已保存', icon: 'success' });
   },
 
   // 巴法云云端定时任务
   loadTimers() {
     const { uid } = this.data;
-    if (!uid || this.data.timerLoading) {
+    if (!uid) {
       return Promise.resolve();
     }
+    const version = this.timerVersion = (this.timerVersion || 0) + 1;
     this.setData({ timerLoading: true, timerError: '' });
     const { BEMFA_TYPE } = config;
     return bemfa.getTimerList(uid, this.data.topic, BEMFA_TYPE)
       .then((list) => {
-        if (this.data.uid !== uid) {
+        if (this.data.uid !== uid || this.timerVersion !== version) {
           return;
         }
         const timerList = (Array.isArray(list) ? list : []).map((item) => ({
@@ -255,7 +132,7 @@ Page({
         this.setData({ timerList, timerLoading: false, timerLoaded: true });
       })
       .catch((err) => {
-        if (this.data.uid !== uid) {
+        if (this.data.uid !== uid || this.timerVersion !== version) {
           return;
         }
         this.setData({
@@ -310,12 +187,14 @@ Page({
       .then(() => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
+        hub.log('操作','定时已添加',this.data.topic);
         wx.showToast({ title: '定时已添加', icon: 'success' });
         return this.loadTimers();
       })
       .catch((err) => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
+        hub.log('告警','定时添加失败',this.data.topic,true);
         wx.showToast({ title: (err && err.message) || '添加失败', icon: 'none' });
       });
   },
@@ -339,11 +218,13 @@ Page({
       : bemfa.enableTimer(uid, this.data.topic, config.BEMFA_TYPE, timer.id);
     request.then(() => {
       this.setData({ timerBusy: false });
+      hub.log('操作',timer.enabled ? '定时已禁用' : '定时已启用',this.data.topic);
       wx.showToast({ title: timer.enabled ? '定时已禁用' : '定时已启用', icon: 'success' });
       return this.loadTimers();
     }).catch((err) => {
       this.setData({ timerBusy: false });
-      wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
+      hub.log('告警','定时操作失败',this.data.topic,true);
+        wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
     });
   },
 
@@ -380,13 +261,15 @@ Page({
       .then(() => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
+        hub.log('操作','定时已删除',this.data.topic);
         wx.showToast({ title: '定时已删除', icon: 'success' });
         return this.loadTimers();
       })
       .catch((err) => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
+        hub.log('告警','定时删除失败',this.data.topic,true);
         wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
       });
   }
-});
+}));

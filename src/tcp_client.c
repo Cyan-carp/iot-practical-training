@@ -171,16 +171,22 @@ int main(void)
     strncpy(g_uid, uid, sizeof(g_uid) - 1);
     g_uid[sizeof(g_uid) - 1] = '\0';
 
-    /* 心跳与发布间隔，均可用环境变量覆盖 */
+    /* 心跳与发布间隔，均可用环境变量覆盖；BEMFA_PUBLISH=0 关闭随机传感器发布 */
     int heartbeat = DEFAULT_HEARTBEAT;
     const char *hb = getenv("BEMFA_HEARTBEAT");
     if (hb != NULL && atoi(hb) > 0) {
         heartbeat = atoi(hb);
     }
+    int publish_enabled = 1;
     int publish_interval = DEFAULT_PUBLISH;
     const char *pi = getenv("BEMFA_PUBLISH");
-    if (pi != NULL && atoi(pi) > 0) {
-        publish_interval = atoi(pi);
+    if (pi != NULL && pi[0] != '\0') {
+        int value = atoi(pi);
+        if (value > 0) {
+            publish_interval = value;
+        } else if (value == 0) {
+            publish_enabled = 0;
+        }
     }
 
     /* 1. 解析服务器域名 */
@@ -225,7 +231,7 @@ int main(void)
     }
     printf("已发送订阅: topic=%s\n", BEMFA_TOPICS);
 
-    /* 5. 创建接收线程与发布线程 */
+    /* 5. 创建接收线程；未关闭随机发布时再创建发布线程 */
     pthread_t recv_tid, pub_tid;
     ret = pthread_create(&recv_tid, NULL, recv_thread, NULL);
     if (ret != 0) {
@@ -235,14 +241,18 @@ int main(void)
     }
     pthread_detach(recv_tid);
 
-    ret = pthread_create(&pub_tid, NULL, publish_thread, &publish_interval);
-    if (ret != 0) {
-        fprintf(stderr, "pthread_create(publish) 失败: %s\n", strerror(ret));
-        close(tcp_socket);
-        return -1;
+    if (publish_enabled) {
+        ret = pthread_create(&pub_tid, NULL, publish_thread, &publish_interval);
+        if (ret != 0) {
+            fprintf(stderr, "pthread_create(publish) 失败: %s\n", strerror(ret));
+            close(tcp_socket);
+            return -1;
+        }
+        pthread_detach(pub_tid);
+        printf("接收线程与发布线程已启动（传感器发布周期 %d 秒，灯光由控制端下发）\n", publish_interval);
+    } else {
+        printf("接收线程已启动（BEMFA_PUBLISH=0，已关闭随机传感器发布）\n");
     }
-    pthread_detach(pub_tid);
-    printf("接收线程与发布线程已启动（传感器发布周期 %d 秒，灯光由控制端下发）\n", publish_interval);
 
     /* 6. 主线程定时发送心跳保活 */
     while (1) {

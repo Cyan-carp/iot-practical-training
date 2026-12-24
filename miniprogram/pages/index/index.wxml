@@ -26,10 +26,10 @@
         <text class="card-sub">巴法云 · TCP</text>
       </view>
       <view class="card-body">
-        <view class="setup-tip">请输入巴法云用户私钥（UID）。私钥仅保存在本机缓存，不会上传，也不会写入代码仓库。</view>
+        <view class="setup-tip">请输入巴法云用户私钥（UID）。本机缓存 UID，请求巴法云时用于身份验证。</view>
         <input
           class="field"
-          type="text"
+          type="text" password="{{true}}"
           placeholder="请输入用户私钥 UID"
           placeholder-class="field-placeholder"
           value="{{uid}}"
@@ -87,38 +87,25 @@
           </view>
         </view>
         <view class="stat-foot sensor-foot">
-          <text class="stat-name">{{sensorName}} · {{sensorTopic}}</text>
+          <text class="stat-name">{{sensorName}} · {{sensorStatus}} · {{updateTime}}</text>
           <view class="icon icon-chevron"></view>
         </view>
       </view>
 
+      <view class="quick-links">
+        <view bindtap="enter" data-tab="rules">智能联动</view>
+        <view bindtap="enter" data-tab="logs" class="{{unread ? 'alerts' : ''}}">记录{{unread ? ' · '+unread : '与告警'}}</view>
+        <view bindtap="enter" data-tab="manage">设备管理</view>
+      </view>
+      <view class="section-head">
+        <text class="section-title">快捷场景</text>
+        <text class="section-meta" bindtap="enter" data-tab="scenes">编辑场景 ›</text>
+      </view>
+      <view class="shortcuts">
+        <view wx:for="{{scenes}}" wx:key="id" class="shortcut" bindtap="execute" data-index="{{index}}">{{item.name}}</view>
+        <view class="shortcut" bindtap="enter" data-tab="scenes">＋ 添加</view>
+      </view>
       <view class="stats">
-        <view
-          class="stat card"
-          hover-class="card-pressed"
-          bindtap="openSensorDetail"
-          aria-role="button"
-          aria-label="查看{{sensorName}}详情"
-        >
-          <view class="stat-head">
-            <view class="stat-head-main">
-              <text class="stat-label">设备状态</text>
-              <text class="device-topic num">{{sensorTopic}}</text>
-            </view>
-            <view class="stat-icon icon-wifi"></view>
-          </view>
-          <view class="stat-value stat-value--chip">
-            <view class="chip is-{{deviceTone}}">
-              <view class="chip-dot"></view>
-              <text>{{deviceLabel}}</text>
-            </view>
-          </view>
-          <view class="stat-foot">
-            <text class="stat-name">{{sensorName}}</text>
-            <view class="icon icon-chevron"></view>
-          </view>
-        </view>
-
         <view
           wx:for="{{deviceCards}}"
           wx:key="key"
@@ -132,7 +119,7 @@
         >
           <view class="stat-head">
             <view class="stat-head-main">
-              <text class="stat-label">{{item.title}}</text>
+              <text class="stat-label">{{item.pinned ? '★ ' : ''}}{{item.title}} · {{item.onlineLabel}}</text>
               <text class="device-topic num">{{item.topicText}}</text>
             </view>
           </view>

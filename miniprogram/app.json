@@ -4,7 +4,7 @@
     "pages/info/info",
     "pages/light/light",
     "pages/sensor/sensor",
-    "pages/device/device"
+    "pages/device/device", "pages/studio/studio"
   ],
   "window": {
     "navigationBarTitleText": "设备智能运维",

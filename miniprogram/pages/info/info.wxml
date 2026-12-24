@@ -60,10 +60,10 @@
           </view>
           <view class="kv-row">
             <text class="kv-key">连接私钥</text>
-            <text class="kv-val">已保存至本机</text>
+            <text class="kv-val">{{fixed ? '使用预设配置' : '已保存至本机'}}</text>
           </view>
         </view>
-        <view class="card-foot">
+        <view class="card-foot" wx:if="{{!fixed}}">
           <button class="btn" hover-class="btn-hover" bindtap="clearUid">更换连接私钥</button>
         </view>
       </view>
@@ -81,7 +81,7 @@
           <view wx:if="{{loading && !devices.length}}" class="loading-note" aria-role="status">正在同步云端设备…</view>
           <view wx:elif="{{!devices.length && !syncError}}" class="loading-note">暂未读取到设备主题</view>
           <view wx:if="{{devices.length}}" class="sync-list">
-            <view wx:for="{{devices}}" wx:key="topic" class="sync-item">
+            <view wx:for="{{devices}}" wx:key="topic" class="sync-item" bindtap="openDeviceDetail" data-topic="{{item.topic}}" data-role="{{item.role}}">
               <view class="sync-name-row">
                 <text class="control-name">{{item.name}}</text>
                 <view class="chip is-{{item.onlineTone}}">
@@ -89,7 +89,7 @@
                   <text>{{item.onlineLabel}}</text>
                 </view>
               </view>
-              <view class="sync-desc">{{item.typeLabel}} · {{item.topic}}</view>
+              <view class="sync-desc">{{item.title}} · {{item.topic}}</view>
             </view>
           </view>
         </view>

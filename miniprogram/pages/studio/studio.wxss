@@ -1,0 +1,19 @@
+.tabs,.line {display:flex;align-items:center;justify-content:space-between;gap:16rpx;}
+.tabs {background:var(--card);padding:8rpx;border:1rpx solid var(--line);border-radius:var(--r-md);gap:4rpx;}
+.tabs view {flex:1;text-align:center;padding:16rpx 0;font-weight:600;color:var(--ink-3);}
+.tabs .selected,picker {background:var(--brand-soft);color:var(--brand-text);border-radius:var(--r-sm);}
+.compact {font-size:22rpx;}
+.compact view:nth-child(4) {flex:1.35;}
+.sheet {padding:16rpx 26rpx;margin:22rpx 0;overflow-wrap:anywhere;}
+.line {min-height:74rpx;}
+.line .field {width:46%;text-align:right;}
+.field {margin:10rpx 0;}
+.notice,.stamp {color:var(--ink-3);font-size:24rpx;line-height:1.7;}
+.stamp {white-space:nowrap;font-size:22rpx;}
+.notice {margin:16rpx 0;}
+.link,.danger {color:var(--brand-text);font-weight:600;padding:12rpx 0;}
+.danger {color:var(--bad-deep);}
+picker {padding:14rpx 22rpx;font-weight:600;}
+.event {padding-bottom:22rpx;}
+.event + .event {border-top:1rpx solid var(--line);}
+.event .link,.event .danger {font-size:23rpx;}

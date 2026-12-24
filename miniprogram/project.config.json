@@ -29,7 +29,7 @@
     }
   },
   "compileType": "miniprogram",
-  "libVersion": "3.0.0",
+  "libVersion": "2.25.3",
   "appid": "wxe39d4933ec88b564",
   "projectname": "power-iot-miniprogram",
   "condition": {},

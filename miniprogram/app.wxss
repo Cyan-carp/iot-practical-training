@@ -857,3 +857,6 @@ page {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
+
+.explicit-actions { display:flex; gap:20rpx; margin-top:24rpx; }
+.explicit-actions .btn { flex:1; }

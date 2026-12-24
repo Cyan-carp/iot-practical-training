@@ -49,33 +49,37 @@
         <view class="hero-circle {{ledKnown && ledOn ? 'is-on' : ''}}">
           <view class="icon icon-bulb hero-icon"></view>
         </view>
-        <text class="hero-state">{{ledKnown ? (ledOn ? '已开启' : '已关闭') : '状态未知'}}</text>
+        <text class="hero-state">{{feedback}}</text>
         <text class="hero-sub">{{name}} · {{topic}}</text>
-        <text class="hero-time num">最后上报 {{updateTime}}</text>
+        <text class="hero-time num">最近消息 {{updateTime}}</text>
       </view>
 
       <view class="card">
         <view class="card-head">
           <text class="card-title">电源</text>
-          <text class="card-sub">{{ledBusy ? '正在下发指令…' : (ledKnown ? (ledOn ? '当前已开启' : '当前已关闭') : '等待设备状态')}}</text>
+          <text class="card-sub">{{feedback}}</text>
         </view>
         <view class="card-body">
           <view class="control-row">
             <view class="control-main">
               <view class="control-name">{{name}}</view>
-              <view class="control-desc">主题 {{topic}} · TCP · 控制结果以设备最新状态为准</view>
+              <view class="control-desc">主题 {{topic}} · TCP · 指令仅代表发送，需设备回执确认</view>
             </view>
             <view
-              class="toggle {{ledKnown && ledOn ? 'is-on' : ''}} {{(!ledKnown || ledBusy) ? 'is-disabled' : ''}}"
+              class="toggle {{ledKnown && ledOn ? 'is-on' : ''}} {{(locked) ? 'is-disabled' : ''}}"
               bindtap="onLedToggle"
               aria-role="switch"
               aria-checked="{{ledOn}}"
-              aria-disabled="{{!ledKnown || ledBusy}}"
+              aria-disabled="{{locked}}"
               aria-label="{{name}}开关"
             >
               <view class="toggle-knob"></view>
             </view>
           </view>
+            <view class="explicit-actions" wx:if="{{online && !ledKnown}}">
+              <button class="btn" data-msg="on" bindtap="onQuickSend">发送开启</button>
+              <button class="btn" data-msg="off" bindtap="onQuickSend">发送关闭</button>
+            </view>
         </view>
       </view>
 
@@ -165,7 +169,7 @@
       <view class="card">
         <view class="card-head">
           <text class="card-title">设备名称</text>
-          <text class="card-sub">仅保存在本机</text>
+          <text class="card-sub">本机保存并尝试同步云端</text>
         </view>
         <view class="card-body">
           <view class="name-row">
@@ -204,7 +208,7 @@
             <text class="kv-val">{{onlineLabel}}</text>
           </view>
           <view class="kv-row">
-            <text class="kv-key">最近上报</text>
+            <text class="kv-key">消息时间</text>
             <text class="kv-val num">{{updateTime}}</text>
           </view>
           <view class="kv-row">

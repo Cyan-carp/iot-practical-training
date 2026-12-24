@@ -1,12 +1,15 @@
-const config = require('../../config');
 const bemfa = require('../../utils/bemfa');
+const config = require('../../config');
+
 const device = require('../../utils/device');
 const nav = require('../../utils/nav');
 const themeLib = require('../../utils/theme');
 
 const UID_STORAGE_KEY = 'bemfa_uid';
 
-Page({
+const hub = require('../../utils/hub');
+const live = require('../../utils/live');
+Page(Object.assign({}, live, {
   data: {
     theme: 'light',
     uid: '',
@@ -82,26 +85,6 @@ Page({
     });
   },
 
-  onShow() {
-    this.syncTheme();
-    this.syncName();
-    if (this.data.uid && this.data.topic && !this.timer) {
-      this.startPolling();
-    }
-  },
-
-  onHide() {
-    this.stopPolling();
-  },
-
-  onUnload() {
-    this.stopPolling();
-  },
-
-  onPullDownRefresh() {
-    this.refresh(true).finally(() => wx.stopPullDownRefresh());
-  },
-
   syncTheme() {
     const theme = themeLib.getTheme();
     themeLib.applySystemTheme(theme);
@@ -130,232 +113,6 @@ Page({
     }
   },
 
-  startPolling() {
-    this.stopPolling();
-    this.refresh();
-    this.timer = setInterval(() => this.refresh(), config.POLL_INTERVAL);
-  },
-
-  stopPolling() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  },
-
-  manualRefresh() {
-    if (!this.data.uid || !this.data.topic) {
-      return;
-    }
-    this.refresh(true);
-  },
-
-  refresh(manual) {
-    const { uid, topic, role } = this.data;
-    if (!uid || !topic || this.data.polling) {
-      return Promise.resolve();
-    }
-    this.setData({ polling: true, refreshing: !!manual });
-    const { BEMFA_TYPE, ONLINE_TIMEOUT } = config;
-    const syncRequest = bemfa.getAllTopics(uid, BEMFA_TYPE)
-      .then((list) => ({ ok: true, list }))
-      .catch((err) => ({ ok: false, error: (err && err.message) || '云端同步失败' }));
-    return Promise.all([
-      syncRequest,
-      bemfa.getLatestMessage(uid, topic, BEMFA_TYPE)
-    ]).then(([syncResult, msgItem]) => {
-      if (this.data.uid !== uid || this.data.topic !== topic) {
-        return;
-      }
-      const patch = { polling: false, refreshing: false, loaded: true, errorMsg: '' };
-      let onlineKnown = false;
-      let online = false;
-      if (syncResult.ok && Array.isArray(syncResult.list)) {
-        const cloudItem = syncResult.list.find((item) => item && item.topic === topic);
-        if (cloudItem) {
-          onlineKnown = true;
-          online = !!cloudItem.online;
-        }
-      }
-      if (!onlineKnown && msgItem) {
-        onlineKnown = true;
-        online = device.isFresh(msgItem.unix, ONLINE_TIMEOUT);
-      }
-      if (onlineKnown) {
-        patch.online = online;
-        patch.onlineLabel = online ? '在线' : '离线';
-        patch.onlineTone = online ? 'ok' : 'warn';
-      } else {
-        patch.online = false;
-        patch.onlineLabel = '未知';
-        patch.onlineTone = 'idle';
-      }
-      const rawMsg = msgItem && typeof msgItem.msg === 'string' ? msgItem.msg.trim() : '';
-      patch.latestMsgRaw = rawMsg;
-      patch.latestMsg = rawMsg || '--';
-      patch.updateTime = msgItem && msgItem.time ? msgItem.time : '--';
-      if (role === 'buzzer') {
-        const state = device.normalizeSwitch(rawMsg);
-        patch.switchOn = state === 'on';
-        patch.switchKnown = !!state;
-        patch.heroState = state ? (state === 'on' ? '已开启' : '已关闭') : '状态未知';
-        patch.heroOn = state === 'on';
-      } else if (role === 'rgb') {
-        const parsed = device.normalizeRgb(rawMsg);
-        if (parsed) {
-          patch.rgbOn = parsed.on;
-          patch.rgbKnown = true;
-          if (parsed.hex) {
-            patch.rgbActiveHex = parsed.hex;
-          }
-          patch.heroState = parsed.on ? '已开启' : '已关闭';
-          patch.heroOn = parsed.on;
-        } else {
-          if (rawMsg) {
-            patch.rgbOn = false;
-            patch.rgbKnown = false;
-          }
-          patch.heroState = '状态未知';
-          patch.heroOn = false;
-        }
-      } else {
-        patch.heroState = rawMsg ? (rawMsg.length > 8 ? rawMsg.slice(0, 8) : rawMsg) : '暂无消息';
-        patch.heroOn = online;
-      }
-      this.setData(patch);
-    }).catch((err) => {
-      if (this.data.uid !== uid) {
-        return;
-      }
-      this.setData({
-        polling: false,
-        refreshing: false,
-        loaded: true,
-        errorMsg: (err && err.message) || '请求失败'
-      });
-    });
-  },
-
-  onSwitchToggle() {
-    const { uid, topic, switchBusy } = this.data;
-    if (!uid || !topic || switchBusy) {
-      return;
-    }
-    this.controlSwitch(!this.data.switchOn);
-  },
-
-  controlSwitch(on) {
-    const { uid, topic, switchBusy } = this.data;
-    if (!uid || !topic || switchBusy) {
-      return;
-    }
-    const msg = on ? 'on' : 'off';
-    this.setData({ switchBusy: true });
-    wx.showLoading({ title: '下发中', mask: true });
-    bemfa.sendMessage(uid, topic, config.BEMFA_TYPE, msg)
-      .then(() => {
-        wx.hideLoading();
-        this.setData({
-          switchBusy: false,
-          switchOn: on,
-          switchKnown: true,
-          latestMsg: msg,
-          latestMsgRaw: msg,
-          heroState: on ? '已开启' : '已关闭',
-          heroOn: on,
-          errorMsg: ''
-        });
-        wx.showToast({ title: on ? '已发送开启指令' : '已发送关闭指令', icon: 'success' });
-      })
-      .catch((err) => {
-        wx.hideLoading();
-        this.setData({ switchBusy: false });
-        wx.showToast({ title: (err && err.message) || '下发失败', icon: 'none' });
-      });
-  },
-
-  onRgbColorTap(e) {
-    const { uid, topic, rgbBusy } = this.data;
-    if (!uid || !topic || rgbBusy) {
-      return;
-    }
-    const hex = device.rgbHexMessage(e.currentTarget.dataset.hex);
-    if (!/^[0-9a-f]{6}$/.test(hex)) {
-      return;
-    }
-    this.controlRgb(hex);
-  },
-
-  onRgbOffTap() {
-    const { uid, topic, rgbBusy } = this.data;
-    if (!uid || !topic || rgbBusy) {
-      return;
-    }
-    this.controlRgb('off');
-  },
-
-  controlRgb(msg) {
-    const { uid, topic, rgbBusy } = this.data;
-    if (!uid || !topic || rgbBusy) {
-      return;
-    }
-    const isOff = msg === 'off';
-    this.setData({ rgbBusy: true });
-    wx.showLoading({ title: '下发中', mask: true });
-    bemfa.sendMessage(uid, topic, config.BEMFA_TYPE, msg)
-      .then(() => {
-        wx.hideLoading();
-        const patch = {
-          rgbBusy: false,
-          rgbKnown: true,
-          rgbOn: !isOff,
-          latestMsg: msg,
-          latestMsgRaw: msg,
-          heroState: isOff ? '已关闭' : '已开启',
-          heroOn: !isOff,
-          errorMsg: ''
-        };
-        if (!isOff) {
-          patch.rgbActiveHex = msg;
-        }
-        this.setData(patch);
-        wx.showToast({ title: isOff ? '已发送 RGB 关闭' : '已发送 RGB 颜色', icon: 'success' });
-      })
-      .catch((err) => {
-        wx.hideLoading();
-        this.setData({ rgbBusy: false });
-        wx.showToast({ title: (err && err.message) || '下发失败', icon: 'none' });
-      });
-  },
-
-  onQuickSend(e) {
-    const msg = (e.currentTarget.dataset || {}).msg;
-    const { uid, topic, quickBusy } = this.data;
-    if (!uid || !topic || !msg || quickBusy) {
-      return;
-    }
-    this.setData({ quickBusy: true });
-    wx.showLoading({ title: '下发中', mask: true });
-    bemfa.sendMessage(uid, topic, config.BEMFA_TYPE, msg)
-      .then(() => {
-        wx.hideLoading();
-        this.setData({
-          quickBusy: false,
-          latestMsg: msg,
-          latestMsgRaw: msg,
-          heroState: msg.length > 8 ? msg.slice(0, 8) : msg,
-          heroOn: msg === 'on',
-          errorMsg: ''
-        });
-        wx.showToast({ title: '指令已发送', icon: 'success' });
-      })
-      .catch((err) => {
-        wx.hideLoading();
-        this.setData({ quickBusy: false });
-        wx.showToast({ title: (err && err.message) || '下发失败', icon: 'none' });
-      });
-  },
-
   onNameInput(e) {
     this.setData({ nameDraft: e.detail.value });
   },
@@ -373,8 +130,9 @@ Page({
     const name = device.saveTopicName(topic, text, fallbackName);
     this.setData({ name, nameDraft: name });
     if (uid) {
-      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => {});
+      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('告警','名称已存本机，云端同步失败',topic,true));
     }
+    hub.log('操作','名称已保存',this.data.topic);
     wx.showToast({ title: '名称已保存', icon: 'success' });
   }
-});
+}));
