@@ -30,8 +30,8 @@
   - `led002`（或配置的 `LED_TOPIC`）作为主灯光卡片；
   - 其余主题按主题 / 名称 / 类型关键词识别：含 `rgb` / `color` / `彩` / `灯带` / `氛围` 归为 RGB 灯，含 `buzz` / `beep` / `alarm` / `蜂鸣` / `警报` / `报警` 归为蜂鸣器，含 `dht` / `temp` / `humid` / `sensor` / `温湿度` / `传感器` 或以 `004` 结尾的归为温湿度传感器，含 `led` / `light` / `lamp` / `灯` 或以 `002` 结尾的归为灯光；
   - 其他主题作为通用设备卡片显示（标题优先取巴法云 `deviceType/tid` 对应类型，如插座、风扇、开关），点击进入通用设备详情页；
-  - 也可在 `config.js` 的 `BUZZER_TOPIC`、`RGB_TOPIC` 中显式指定主题（留空时走关键词识别）。
-- 同步失败时保留上一次成功同步的设备列表，并在设备页顶部提示「云端设备同步失败」；传感器与灯光主数据仍按原有 `getmsg` 轮询。
+  - `config.js` 已显式配置蜂鸣器 `ring`、RGB `rgb`（与巴法云控制台主题一致），优先按配置识别角色；`BUZZER_TOPIC`、`RGB_TOPIC` 留空时仍走关键词识别。
+- 同步失败时保留上一次成功同步的设备列表，并在设备页顶部提示「云端设备同步失败」；`dht004`、`led002`、`ring`、`rgb` 与当前详情页主题每轮都用 `getmsg` 单独取最新消息。
 - 设备自定义名称按主题保存在本机缓存（`topic_names`，最长 12 个字）；云端主题昵称会缓存在 `cloud_topic_names` 作为默认名称。保存改名时会同时尝试调用 `POST https://apis.bemfa.com/va/modifyName` 更新云端昵称，失败不影响本机名称。
 
 ## 使用步骤
@@ -53,7 +53,7 @@
   - 列表：`GET /timeList?openID=&topicID=&type=3`
   - 添加：`POST /addTime`，JSON `{ openID, topicID, type, time, msg, week }`，`time` 为 `HH:MM:SS`
   - 启用 / 禁用 / 删除：`POST /enableTime`、`/disableTime`、`/deleteTime`，JSON `{ openID, topicID, type, id }`
-- `type=3` 表示 TCP 协议设备；`dht004` 的消息格式为 `on#温度#湿度`（如 `on#23.500000#56`），`led002` 为 `on`/`off`。
+- `type=3` 表示 TCP 协议设备；`dht004` 的消息格式为 `on#温度#湿度`（如 `on#23.500000#56`），`led002`、`ring` 为 `on`/`off`，`rgb` 为 `on`/`off` 或 6 位十六进制颜色（如 `ff0000`）。
 - 配置项在 `config.js`：`SENSOR_TOPIC`、`LED_TOPIC`、`BUZZER_TOPIC`、`RGB_TOPIC`、`RGB_COLORS`、`BEMFA_TYPE`、`POLL_INTERVAL`、`ONLINE_TIMEOUT`。
 - 设备分类与名称解析在 `utils/device.js`；巴法云接口封装在 `utils/bemfa.js`。
 - `utils/hub.js` 统一轮询。每台设备只使用自身主题的 `online` 标志，缺失时显示未知并暂停控制。主传感器数据超过 `ONLINE_TIMEOUT`、格式错误或超范围时停止显示读数和触发规则。
@@ -74,5 +74,5 @@
 ## 注意
 
 - `tcp_client.c` 发布线程现在只每 10 秒发布 `dht004` 随机温湿度，不再随机发布 `led002`；灯光状态由小程序/巴法云控制台下发，终端会打印接收消息与开关响应。若运行旧版 C 客户端，灯光控制可能被随机发布覆盖。
-- 蜂鸣器 / RGB 灯已作为独立卡片与独立详情页接入，但需在巴法云控制台创建对应主题（主题或名称含关键词，或在 `config.js` 显式配置）；`src/tcp_client.c` 尚未订阅这两个主题，真实硬件联动需同步修改 C 客户端。
+- 蜂鸣器 `ring` / RGB `rgb` 已在巴法云控制台建好并在 `config.js` 固定配置，小程序可显示卡片与下发控制；`src/tcp_client.c` 已订阅这两个主题并输出终端响应，4 号节点真实上报与联动尚未联调。
 - 本次智能中心与状态改造仅完成代码实现，未做小程序编译、功能测试、真机验收或云端联调。

@@ -170,7 +170,7 @@ function refresh() {
   if (request) return request;
   const id = uid(), session = epoch, generation = pollGeneration;
   if (!active || !id) return Promise.resolve();
-  const topics = Array.from(new Set([main,light,active.data.topic,...Object.keys(sent).filter(t=>!sent[t].expired)].filter(Boolean)));
+  const topics = Array.from(new Set([main,light,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC,active.data.topic,...Object.keys(sent).filter(t=>!sent[t].expired)].filter(Boolean)));
   const jobs = [safe(api.getAllTopics(id,type)), ...topics.map(t=>safe(api.getLatestMessage(id,t,type)))];
   request = Promise.all(jobs).then(([all,...messages])=>{
     if (!active || generation!==pollGeneration || session!==epoch || id!==uid()) return;

@@ -12,9 +12,11 @@
 
 #define BEMFA_HOST           "tcp.bemfa.com"
 #define BEMFA_PORT           "8344"
-#define BEMFA_TOPICS         "led002,dht004"
+#define BEMFA_TOPICS         "led002,dht004,ring,rgb"
 #define BEMFA_SENSOR_TOPIC   "dht004"
 #define BEMFA_LED_TOPIC      "led002"
+#define BEMFA_RING_TOPIC     "ring"
+#define BEMFA_RGB_TOPIC      "rgb"
 #define DEFAULT_HEARTBEAT    60
 #define DEFAULT_PUBLISH      10
 
@@ -72,7 +74,7 @@ static void extract_field(const char *msg, const char *key, char *out, size_t si
     out[i] = '\0';
 }
 
-/* 处理服务器推送：回显脱敏消息，并对灯光控制给出终端响应 */
+/* 处理服务器推送：回显脱敏消息，并对灯光、蜂鸣器、RGB 控制给出终端响应 */
 static void handle_message(const char *msg)
 {
     print_message(msg);
@@ -95,6 +97,22 @@ static void handle_message(const char *msg)
         }
     } else if (strcmp(topic, BEMFA_SENSOR_TOPIC) == 0) {
         printf("终端响应: 收到传感器主题消息 msg=%s\n", payload);
+    } else if (strcmp(topic, BEMFA_RING_TOPIC) == 0) {
+        if (strcmp(payload, "on") == 0) {
+            printf("终端响应: 蜂鸣器已开启 (topic=%s msg=on)\n", topic);
+        } else if (strcmp(payload, "off") == 0) {
+            printf("终端响应: 蜂鸣器已关闭 (topic=%s msg=off)\n", topic);
+        } else {
+            printf("终端响应: 收到蜂鸣器主题消息 msg=%s\n", payload);
+        }
+    } else if (strcmp(topic, BEMFA_RGB_TOPIC) == 0) {
+        if (strcmp(payload, "on") == 0) {
+            printf("终端响应: RGB 灯已开启 (topic=%s msg=on)\n", topic);
+        } else if (strcmp(payload, "off") == 0) {
+            printf("终端响应: RGB 灯已关闭 (topic=%s msg=off)\n", topic);
+        } else {
+            printf("终端响应: RGB 灯颜色 msg=%s (topic=%s)\n", payload, topic);
+        }
     }
 }
 
@@ -221,7 +239,7 @@ int main(void)
     /* 服务器断开时 send 会触发 SIGPIPE，这里忽略，改为检查返回值 */
     signal(SIGPIPE, SIG_IGN);
 
-    /* 4. 订阅传感器与灯光两个主题（一次最多可订阅 8 个主题） */
+    /* 4. 订阅灯光、传感器、蜂鸣器与 RGB 四个主题（一次最多可订阅 8 个主题） */
     char cmd[512];
     snprintf(cmd, sizeof(cmd), "cmd=1&uid=%s&topic=%s\r\n", g_uid, BEMFA_TOPICS);
     if (safe_send(cmd) == -1) {
@@ -249,7 +267,7 @@ int main(void)
             return -1;
         }
         pthread_detach(pub_tid);
-        printf("接收线程与发布线程已启动（传感器发布周期 %d 秒，灯光由控制端下发）\n", publish_interval);
+        printf("接收线程与发布线程已启动（传感器发布周期 %d 秒，灯光/蜂鸣器/RGB 由控制端下发）\n", publish_interval);
     } else {
         printf("接收线程已启动（BEMFA_PUBLISH=0，已关闭随机传感器发布）\n");
     }

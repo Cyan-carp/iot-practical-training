@@ -6,10 +6,10 @@ module.exports = {
   SENSOR_TOPIC: 'dht004',
   // 灯光控制主题（对应 BEMFA_LED_TOPIC）
   LED_TOPIC: 'led002',
-  // 蜂鸣器主题（可选）；留空时由云端设备同步按主题/名称关键词自动识别
-  BUZZER_TOPIC: '',
-  // RGB 灯主题（可选）；留空时由云端设备同步按主题/名称关键词自动识别
-  RGB_TOPIC: '',
+  // 蜂鸣器主题（对应巴法云控制台 ring）
+  BUZZER_TOPIC: 'ring',
+  // RGB 灯主题（对应巴法云控制台 rgb）
+  RGB_TOPIC: 'rgb',
   // 预留：RGB 预设颜色，下发 6 位十六进制字符串（不带 #，如 ff0000）
   RGB_COLORS: [
     { name: '红', hex: 'ff0000' },
