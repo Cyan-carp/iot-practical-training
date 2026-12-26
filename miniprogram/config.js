@@ -14,11 +14,15 @@ module.exports = {
   LUX_TOPIC: 'lux006',
   // 直流电机主题（8 号节点，网关转发 on/off 并回执 ack#on/off）
   MOTOR_TOPIC: 'motor008',
-  // 预留：RGB 预设颜色，下发 6 位十六进制字符串（不带 #，如 ff0000）
+  // RGB 预设颜色（设备详情页与联动动作共用），下发 6 位十六进制字符串（不带 #，如 ff0000）
   RGB_COLORS: [
     { name: '红', hex: 'ff0000' },
+    { name: '橙', hex: 'ff8800' },
+    { name: '黄', hex: 'ffff00' },
     { name: '绿', hex: '00ff00' },
+    { name: '青', hex: '00ffff' },
     { name: '蓝', hex: '0000ff' },
+    { name: '紫', hex: 'ff00ff' },
     { name: '白', hex: 'ffffff' }
   ],
   // 协议类型：1=MQTT，3=TCP（当前 C 客户端走 TCP）

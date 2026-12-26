@@ -7,6 +7,35 @@ const key = 'iot_console_v1';
 const defaults = () => ({ events: [], rules: [], scenes: [], hidden: [], pinned: [], types: {}, read: 0 });
 let db = Object.assign(defaults(), wx.getStorageSync(key) || {});
 let rows = [], busy = new Set(), active = null, tick, request, epoch = 0;
+function normalizeRule(rule) {
+  if (!rule || typeof rule !== 'object') return rule;
+  if (!Array.isArray(rule.conditions) || !rule.conditions.length) {
+    rule.conditions = [{
+      field: rule.field === 'humidity' ? 'humidity' : 'temperature',
+      direction: rule.direction ? 1 : 0, limit: Number(rule.limit), reset: Number(rule.reset),
+      delay: Number(rule.delay) || 0, latched: !!rule.latched
+    }];
+  }
+  rule.mode = rule.mode === 'any' ? 'any' : 'all';
+  rule.conditions.forEach(c => { c.latched = !!c.latched; });
+  (rule.actions || []).forEach(a => { a.delay = Math.max(0, Math.floor(Number(a.delay) || 0)); });
+  delete rule.field; delete rule.direction; delete rule.limit; delete rule.reset; delete rule.delay;
+  return rule;
+}
+const migrated = (db.rules || []).some(r => !Array.isArray(r.conditions));
+(db.rules || []).forEach(normalizeRule);
+if (migrated) save();
+// 只保留操作失败与设备离线；旧版本的成功操作、回执、自动化触发/恢复等记录在加载时清理。
+function normalizeEvents(list) {
+  return (list || []).filter(e => e && (e.kind === '离线' || e.kind === '失败' || e.kind === '告警')).map(e => {
+    const kind = e.kind === '离线' || / · 离线$/.test(e.title || '') ? '离线' : '失败';
+    return kind === e.kind && e.alert === true ? e : Object.assign({}, e, { kind, alert: true });
+  });
+}
+const rawEvents = db.events || [];
+const events = normalizeEvents(rawEvents);
+const eventsMigrated = events.length !== rawEvents.length || events.some((e, i) => e.kind !== rawEvents[i].kind || e.alert !== true);
+if (eventsMigrated) { db.events = events; save(); }
 let faults = {}, starts = {}, lastStates = {}, sent = {}, syncTime = '--', syncError = '';
 let pollGeneration = 0;
 function uid() { return cfg.BEMFA_UID || wx.getStorageSync('bemfa_uid'); }
@@ -20,17 +49,16 @@ function save() {
   try { wx.setStorageSync(key, db); return true; }
   catch (e) { wx.showToast({ title: '本机空间不足，变更未保存', icon:'none' }); return false; }
 }
-function log(kind, title, topic = '', alert = false) {
+function log(kind, title, topic = '') {
   const at = Date.now();
   const id = Math.max(at, ((db.events[0] || {}).id || 0) + 1);
-  db.events.unshift({ id, at, time:clock(at,true), kind, title, topic, alert });
+  db.events.unshift({ id, at, time:clock(at,true), kind, title, topic, alert:true });
   db.events.length = Math.min(db.events.length, 300);
   save();
 }
 function fault(id, msg, topic) {
   if (faults[id] === msg) return;
-  if (msg) log('告警', msg, topic, true);
-  else if (faults[id]) log('状态', '恢复正常 · ' + faults[id], topic);
+  if (msg) log('失败', msg, topic);
   faults[id] = msg;
 }
 function online(raw) {
@@ -67,11 +95,11 @@ function row(item) {
   if (role === 'other' && !sw) label = msg.slice(0,10) || '暂无消息';
   const pending = sent[topic];
   if (pending && ack && Number(item.unix) >= pending.at && Number(item.unix)>pending.previous && payload.toLowerCase() === pending.msg) {
-    delete sent[topic]; log('回执','设备确认 · '+action,topic);
+    delete sent[topic];
   } else if (pending && Date.now()/1000 - pending.at < 12) {
     label = '已发送 · 待确认';
   } else if (pending) {
-    if (!pending.expired) { pending.expired = true; log('告警','未收到设备回执',topic,true); }
+    if (!pending.expired) { pending.expired = true; log('失败','未收到设备回执',topic); }
     if (!ack || Number(item.unix)<=pending.previous) label = '执行未确认';
   }
   return { topic, role, name, key:topic, topicText:topic, msg, unix:Number(item.unix)||0,
@@ -100,7 +128,7 @@ async function send(topic,msg,source='手动') {
   const reason = !id || !active || !current || current.online !== true ? '设备不在线或状态未知' :
     busy.has(topic) || (sent[topic] && !sent[topic].expired) ? '上一条指令仍在处理中' : current.role === 'sensor' || current.role === 'lux' ||
     (!['on','off'].includes(msg) && !(current.role==='rgb' && /^[a-f0-9]{6}$/.test(msg))) ? '不支持此指令' : '';
-  if (reason) { log('告警',source+' · '+reason,topic,true); emit(); return false; }
+  if (reason) { log('失败',source+' · '+reason,topic); emit(); return false; }
   busy.add(topic);
   const at = Math.floor(Date.now()/1000);
   current.stateBusy = true; current.stateLabel = '发送中'; emit();
@@ -108,10 +136,9 @@ async function send(topic,msg,source='手动') {
     await api.sendMessage(id,topic,type,msg);
     if (session !== epoch) return false;
     sent[topic] = { at, msg, previous:current.unix };
-    log('操作',source+' · '+actionName(msg)+'指令已发送',topic);
     return true;
   } catch (e) {
-    if (session === epoch) log('告警',source+' · 发送失败',topic,true);
+    if (session === epoch) log('失败',source+' · 发送失败',topic);
     return false;
   } finally {
     if (session === epoch) {
@@ -135,30 +162,91 @@ function run(scene) {
     if (res.confirm) batch(scene.actions,'场景 '+scene.name).then(n=>wx.showToast({title:'已发送 '+n+'/'+scene.actions.length+' 条指令',icon:'none'}));
   }});
 }
-function evaluate(r) {
+let pendingTimers = new Map();
+function clearTimers(ruleId) {
+  const list = pendingTimers.get(ruleId);
+  if (!list || !list.length) return 0;
+  list.forEach(x => clearTimeout(x.timer));
+  pendingTimers.delete(ruleId);
+  return list.length;
+}
+function cancelRule(ruleId) {
+  clearTimers(ruleId);
+}
+function cancelAll(reason) {
+  Array.from(pendingTimers.keys()).forEach(id => cancelRule(id, reason));
+}
+function fire(rule) {
+  const immediate = [], delayed = [];
+  rule.actions.forEach(a => {
+    const delay = Math.max(0, Math.floor(Number(a.delay) || 0));
+    if (delay > 0) delayed.push({ topic: a.topic, msg: a.msg, delay });
+    else immediate.push(a);
+  });
+  if (immediate.length) batch(immediate, '联动 ' + rule.name);
+  if (!delayed.length) return;
+  clearTimers(rule.id);
+  const list = [];
+  delayed.forEach(a => {
+    const timer = setTimeout(() => {
+      const rest = (pendingTimers.get(rule.id) || []).filter(x => x.timer !== timer);
+      if (rest.length) pendingTimers.set(rule.id, rest); else pendingTimers.delete(rule.id);
+      if (!active) return;
+      send(a.topic, a.msg, '联动 ' + rule.name + '（延迟 ' + a.delay + ' 秒）');
+    }, a.delay * 1000);
+    list.push({ timer, topic: a.topic, msg: a.msg });
+  });
+  pendingTimers.set(rule.id, list);
+}
+function fieldMeta(field) {
+  if (field === 'lux') return { topic: luxTopic, unit: 'lux', label: '光照度' };
+  if (field === 'humidity') return { topic: main, unit: '%', label: '湿度' };
+  return { topic: main, unit: '℃', label: '温度' };
+}
+function conditionValue(field, r) {
+  if (!r || r.issue || r.online !== true) return null;
+  if (field === 'lux') return r.role === 'lux' && r.lux !== '' ? Number(r.lux) : null;
+  return r.role === 'sensor' && r.sensor ? Number(r.sensor[field]) : null;
+}
+function evaluate() {
+  let dirty = false;
   for (const rule of db.rules) {
-    if (!rule.enabled) { delete starts[rule.id]; continue; }
-    if (!r || r.issue || r.online !== true || !r.sensor || r.unix < rule.since) { delete starts[rule.id]; continue; }
-    const val = Number(r.sensor[rule.field]);
-    const high = rule.direction === 0;
-    const hit = high ? val > rule.limit : val < rule.limit;
-    if (rule.latched) {
-      if (high ? val <= rule.reset : val >= rule.reset) {
-        rule.latched = false; delete starts[rule.id]; log('自动化',rule.name+' · 已恢复',main);
-      }
+    if (!rule || !Array.isArray(rule.conditions) || !rule.conditions.length) continue;
+    if (!rule.enabled) {
+      rule.conditions.forEach((c, i) => { delete starts[rule.id + ':' + i]; });
       continue;
     }
-    if (!hit) { delete starts[rule.id]; continue; }
-    const prev = starts[rule.id];
-    if (!prev || prev.since!==rule.since || r.unix<prev.last || (r.unix-prev.last)*1000>cfg.ONLINE_TIMEOUT) {
-      starts[rule.id]={since:rule.since,first:r.unix,last:r.unix};
+    rule.conditions.forEach((c, i) => {
+      const keyId = rule.id + ':' + i;
+      const r = find(fieldMeta(c.field).topic);
+      if (!r || r.issue || r.online !== true || r.unix < rule.since) { delete starts[keyId]; return; }
+      const val = conditionValue(c.field, r);
+      if (val == null || !Number.isFinite(val)) { delete starts[keyId]; return; }
+      const high = c.direction === 0;
+      if (c.latched) {
+        if (high ? val <= c.reset : val >= c.reset) { c.latched = false; dirty = true; delete starts[keyId]; }
+        return;
+      }
+      const hit = high ? val > c.limit : val < c.limit;
+      if (!hit) { delete starts[keyId]; return; }
+      const prev = starts[keyId];
+      if (!prev || prev.since !== rule.since || r.unix < prev.last || (r.unix - prev.last) * 1000 > cfg.ONLINE_TIMEOUT) {
+        starts[keyId] = { since: rule.since, first: r.unix, last: r.unix };
+      }
+      starts[keyId].last = r.unix;
+      if (r.unix - starts[keyId].first < (Number(c.delay) || 0)) return;
+      c.latched = true; dirty = true;
+    });
+    const ready = rule.mode === 'any' ? rule.conditions.some(c => c.latched) : rule.conditions.every(c => c.latched);
+    if (rule.latched) {
+      if (!ready) { rule.latched = false; dirty = true; }
+      continue;
     }
-    starts[rule.id].last=r.unix;
-    if (r.unix - starts[rule.id].first < rule.delay) continue;
-    rule.latched = true;
-    log('自动化',rule.name+' · '+val+(rule.field==='humidity'?'%':'℃'),main,true);
-    if (rule.actions.length) batch(rule.actions,'联动 '+rule.name);
+    if (!ready) continue;
+    rule.latched = true; dirty = true;
+    if (rule.actions.length) fire(rule);
   }
+  if (dirty) save();
 }
 function collect(r) {
   const historyKey = 'iot_samples_'+r.topic;
@@ -218,8 +306,9 @@ function refresh() {
     rows = Array.from(items.values()).map(row);
     for (const r of rows) {
       if (r.online !== null) {
-        if (lastStates[r.topic]!==r.online && (lastStates[r.topic]!==undefined || !r.online))
-          log(r.online?'状态':'告警',r.name+' · '+r.onlineLabel,r.topic,!r.online);
+        if (lastStates[r.topic] !== r.online && (lastStates[r.topic] !== undefined || !r.online)) {
+          if (!r.online) log('离线', r.name + ' · 离线', r.topic);
+        }
         lastStates[r.topic] = r.online;
       }
       if (r.role === 'sensor') {
@@ -230,7 +319,7 @@ function refresh() {
         if (!r.issue) collectLux(r);
       }
     }
-    evaluate(find(main));
+    evaluate();
   }).finally(()=>{ if (session === epoch && generation===pollGeneration) { request=null; emit(); } });
   return request;
 }
@@ -245,13 +334,14 @@ function leave(page) {
 }
 function suspend() {
   leave(); starts={}; pollGeneration++; request=null;
+  cancelAll('进入后台，取消延迟动作');
   rows.forEach(r=>{
     r.online=null; r.onlineLabel='未知'; r.onlineTone='idle'; r.stateBusy=true;
-    if (r.role==='sensor') r.issue='等待更新';
+    if (r.role==='sensor' || r.role==='lux') r.issue='等待更新';
   });
 }
 function clear() {
-  suspend(); epoch++; request=null; rows=[]; db=defaults(); faults={}; lastStates={}; sent={}; busy=new Set();
+  suspend(); cancelAll('切换连接，取消延迟动作'); epoch++; request=null; rows=[]; db=defaults(); faults={}; lastStates={}; sent={}; busy=new Set();
   syncTime='--'; syncError='';
   wx.getStorageInfoSync().keys.filter(k=>[key,'topic_names','cloud_topic_names','bemfa_uid'].includes(k)||k.startsWith('iot_samples_')).forEach(k=>wx.removeStorageSync(k));
 }
@@ -260,4 +350,4 @@ function open(topic,role) {
   wx.navigateTo({url:'/pages/'+page+'/'+page+'?topic='+encodeURIComponent(topic)+'&role='+role});
 }
 function studio(tab) { wx.navigateTo({url:'/pages/studio/studio?tab='+tab}); }
-module.exports = { watch,leave,suspend,refresh,clear,find,snapshot,manual,run,open,studio,save,log,clock,actionName,emit };
+module.exports = { watch,leave,suspend,refresh,clear,find,snapshot,manual,run,open,studio,save,log,clock,actionName,emit,cancelRule };

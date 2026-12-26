@@ -13,55 +13,150 @@
     </view>
     <view class="notice danger" wx:if="{{syncError}}">{{syncError}}</view>
     <block wx:if="{{draft}}">
-      <view class="card sheet">
-        <view class="line"><text class="card-title">{{draft.id?'编辑':'新建'}}{{tab==='rules'?'联动规则':'快捷场景'}}</text><text class="link" bindtap="cancel">取消</text></view>
-        <input class="field" maxlength="18" placeholder="输入名称" value="{{draft.name}}" bindinput="field" data-key="name"/>
-        <block wx:if="{{tab==='rules'}}">
-          <view class="notice">当 {{main}} 的读数满足以下条件</view>
-          <view class="line">
-            <picker range="{{metrics}}" value="{{draft.field==='humidity'?1:0}}" bindchange="field" data-key="field">{{draft.field==='humidity'?'湿度 %':'温度 ℃'}} ▾</picker>
-            <picker range="{{directions}}" value="{{draft.direction}}" bindchange="field" data-key="direction">{{directions[draft.direction]}} ▾</picker>
+      <view class="card sheet form-intro">
+        <view class="line form-head">
+          <view class="form-head-main">
+            <text class="form-title">{{draft.id?'编辑':'新建'}}{{tab==='rules'?'联动规则':'快捷场景'}}</text>
+            <text class="form-hint">{{tab==='rules'?'设置条件与动作，保存后默认停用。':'组合常用设备动作，保存后可一键执行。'}}</text>
           </view>
-          <view class="line"><text>触发阈值</text><input class="field" value="{{draft.limit}}" bindinput="field" data-key="limit"/></view>
-          <view class="line"><text>持续秒数</text><input class="field" type="number" value="{{draft.delay}}" bindinput="field" data-key="delay"/></view>
-          <view class="line"><text>恢复{{draft.direction?'至或高于':'至或低于'}}</text><input class="field" value="{{draft.reset}}" bindinput="field" data-key="reset"/></view>
-          <view class="notice">每次越线只触发一次，读数恢复后才可再次触发。持续时间填 0 表示立即触发。</view>
-        </block>
+          <text class="link form-cancel" bindtap="cancel">取消</text>
+        </view>
+        <text class="field-label">{{tab==='rules'?'规则名称':'场景名称'}}</text>
+        <input class="field name-input" maxlength="18" placeholder="{{tab==='rules'?'例如：高温开启蜂鸣器':'例如：离家模式'}}" value="{{draft.name}}" bindinput="field" data-key="name"/>
+      </view>
+      <view class="card sheet" wx:if="{{tab==='rules'}}">
+        <view class="sec-head">
+          <view class="sec-bar"></view>
+          <view class="sec-main">
+            <view class="line sec-title-row">
+              <text class="sec-title">触发条件</text>
+              <text class="stamp">{{draft.conditions.length}} 个条件</text>
+            </view>
+            <text class="sec-hint">越线并持续设定秒数后触发，回到恢复线解除。</text>
+          </view>
+        </view>
+        <text class="field-label seg-label" wx:if="{{draft.conditions.length>1}}">条件组合方式</text>
+        <view class="seg" wx:if="{{draft.conditions.length>1}}">
+          <view class="seg-item {{draft.mode==='any'?'':'is-active'}}" data-mode="all" bindtap="setMode">满足全部</view>
+          <view class="seg-item {{draft.mode==='any'?'is-active':''}}" data-mode="any" bindtap="setMode">满足任一</view>
+        </view>
+        <view wx:for="{{draft.conditions}}" wx:key="index" class="sub-card">
+          <view class="line cond-head">
+            <view class="sub-head-main">
+              <text class="sub-title">条件 {{index+1}}</text>
+            </view>
+            <text class="cond-remove" bindtap="removeCondition" data-index="{{index}}">删除</text>
+          </view>
+          <view class="metric-row">
+            <text class="field-label">监测指标</text>
+            <picker class="picker-half picker-full" range="{{metrics}}" value="{{item.field==='humidity'?1:item.field==='lux'?2:0}}" bindchange="conditionField" data-index="{{index}}" data-key="field">{{item.field==='humidity'?'湿度 %':item.field==='lux'?'光照度 lux':'温度 ℃'}} ▾</picker>
+          </view>
+          <view class="pair-row">
+            <picker class="picker-half dir-picker" range="{{directions}}" value="{{item.direction}}" bindchange="conditionField" data-index="{{index}}" data-key="direction">{{directions[item.direction]}} ▾</picker>
+            <view class="pill-field">
+              <text class="pill-label">阈值</text>
+              <input class="pill-input num" value="{{item.limit}}" bindinput="conditionField" data-index="{{index}}" data-key="limit"/>
+              <text class="pill-unit">{{item.field==='humidity'?'%':item.field==='lux'?'lux':'℃'}}</text>
+            </view>
+          </view>
+          <view class="pair-row">
+            <view class="pill-field">
+              <text class="pill-label">持续</text>
+              <input class="pill-input num" type="number" value="{{item.delay}}" bindinput="conditionField" data-index="{{index}}" data-key="delay"/>
+              <text class="pill-unit">秒</text>
+            </view>
+            <view class="pill-field">
+              <text class="pill-label">恢复至 {{item.direction?'≥':'≤'}}</text>
+              <input class="pill-input num" value="{{item.reset}}" bindinput="conditionField" data-index="{{index}}" data-key="reset"/>
+              <text class="pill-unit">{{item.field==='humidity'?'%':item.field==='lux'?'lux':'℃'}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="add-btn" bindtap="addCondition">＋ 添加条件</view>
       </view>
       <view class="card sheet">
-        <view class="line"><text class="card-title">执行动作</text><text class="link" bindtap="chooseTarget">＋ 添加动作</text></view>
-        <view wx:for="{{actionLabels}}" wx:key="index" class="line"><text>{{item}}</text><text data-index="{{index}}" class="danger" bindtap="removeAction">移除</text></view>
-        <view class="notice">{{tab==='rules'?'留空时只记录告警。保存后请手动启用。':'至少选择一个设备。'}}同一设备只保留最后选定的动作。</view>
+        <view class="sec-head">
+          <view class="sec-bar"></view>
+          <view class="sec-main">
+            <view class="line sec-title-row">
+              <text class="sec-title">执行动作</text>
+              <text class="stamp">{{draft.actions.length}} 个动作</text>
+            </view>
+            <text class="sec-hint">{{tab==='rules'?'触发后按延迟时间执行，同一设备只保留最后一个动作。':'选择设备与动作，保存后可一键执行，离线设备将跳过。'}}</text>
+          </view>
+        </view>
+        <view wx:for="{{draft.actions}}" wx:key="index" class="sub-card">
+          <view class="line act-head">
+            <text class="sub-title">动作 {{index+1}}</text>
+            <text class="cond-remove" bindtap="removeAction" data-index="{{index}}">删除</text>
+          </view>
+          <text class="act-name act-value">{{actionLabels[index]}}</text>
+          <view class="pill-field pill-wide" wx:if="{{tab==='rules'}}">
+            <text class="pill-label">延迟</text>
+            <input class="pill-input num" type="number" value="{{item.delay}}" bindinput="actionDelay" data-index="{{index}}"/>
+            <text class="pill-unit">秒</text>
+          </view>
+        </view>
+        <view wx:if="{{!draft.actions.length}}" class="empty-note">还没有动作，点击下方按钮选择设备。</view>
+        <view class="add-btn" bindtap="chooseTarget">＋ 添加动作</view>
         <block wx:if="{{targets}}">
-          <view class="line"><text>选择设备</text><text class="link" bindtap="closeTargets">收起</text></view>
-          <view wx:for="{{targets}}" wx:key="topic" class="line" data-index="{{index}}" bindtap="chooseAction"><text>{{item.name}} · {{item.topic}}</text><text class="link">{{item.onlineLabel}} ›</text></view>
+          <view class="sub-card">
+            <view class="line panel-head"><view class="sub-head-main"><text class="sub-title">选择设备</text><text class="sub-meta">点选设备后设置开启、关闭或颜色</text></view><text class="link" bindtap="closeTargets">收起</text></view>
+            <view wx:for="{{targets}}" wx:key="topic" class="line target-row" data-index="{{index}}" bindtap="chooseAction"><text class="act-name">{{item.name}} · {{item.topic}}</text><text class="link">{{item.onlineLabel}} ›</text></view>
+          </view>
+        </block>
+        <block wx:if="{{rgbPicker}}">
+          <view class="sub-card">
+            <view class="line panel-head"><view class="sub-head-main"><text class="sub-title">选择颜色 · {{rgbPicker.name}}</text><text class="sub-meta">点选预设色，或输入 6 位十六进制色值</text></view><text class="link" bindtap="closeRgbPicker">收起</text></view>
+            <view class="swatches">
+              <view wx:for="{{rgbColors}}" wx:key="hex" class="swatch-item" bindtap="pickRgb" data-msg="{{item.hex}}">
+                <view class="swatch" style="background:#{{item.hex}}"></view>
+                <text class="swatch-name">{{item.name}}</text>
+              </view>
+              <view class="swatch-item" bindtap="pickRgb" data-msg="off">
+                <view class="swatch swatch-off">关</view>
+                <text class="swatch-name">关闭</text>
+              </view>
+            </view>
+            <view class="line rgb-row">
+              <input class="field rgb-hex" maxlength="7" placeholder="自定义 6 位色值" value="{{rgbHex}}" bindinput="rgbInput"/>
+              <text class="link" bindtap="confirmRgb">确定</text>
+            </view>
+          </view>
         </block>
       </view>
-      <button class="btn btn-primary" bindtap="save">{{tab==='rules'?'保存并停用规则':'保存场景'}}</button>
+      <button class="btn btn-primary save-btn" bindtap="save">{{tab==='rules'?'保存并停用规则':'保存场景'}}</button>
     </block>
     <block wx:elif="{{tab==='rules' || tab==='scenes'}}">
-      <view class="notice" wx:if="{{tab==='rules'}}">仅在小程序前台运行。使用 {{main}} 在线时的新读数，离线期间不补执行。</view>
-      <view class="notice" wx:else>保存后可在首页一键执行。运行前会列出指令，离线设备将跳过。</view>
+      <view class="notice" wx:if="{{tab==='rules'}}">仅前台运行，离线不补执行；进入后台会取消未执行的延迟动作。</view>
+      <view class="notice" wx:else>保存后可在首页一键执行，离线设备将跳过。</view>
       <button class="btn btn-primary" bindtap="edit">＋ 新建{{tab==='rules'?'联动规则':'快捷场景'}}</button>
-      <view wx:if="{{tab==='rules'?!rules.length:!scenes.length}}" class="loading-note">{{tab==='rules'?'试试设置高温提醒，或让蜂鸣器在超温时开启。':'把常用的灯光和蜂鸣器操作组合到一起。'}}</view>
+      <view wx:if="{{tab==='rules'?!rules.length:!scenes.length}}" class="loading-note">{{tab==='rules'?'暂无联动规则':'暂无快捷场景'}}</view>
       <view wx:for="{{tab==='rules'?rules:scenes}}" wx:key="id" class="card sheet">
         <view class="line">
           <text class="card-title">{{item.name}}</text>
-          <switch wx:if="{{tab==='rules'}}" color="#2563eb" checked="{{item.enabled}}" data-id="{{item.id}}" bindchange="enable"/>
+          <switch wx:if="{{tab==='rules'}}" color="{{theme==='dark'?'#e8e8e8':'#2563eb'}}" checked="{{item.enabled}}" data-id="{{item.id}}" bindchange="enable"/>
           <text wx:else class="link" bindtap="run" data-id="{{item.id}}">执行 ›</text>
         </view>
-        <view class="notice" wx:if="{{tab==='rules'}}">{{item.enabled?(item.latched?'已触发，等待恢复':'已启用'):'已停用'}} · {{item.condition}}</view>
-        <view>{{item.summary}}</view>
+        <block wx:if="{{tab==='rules'}}">
+          <view class="rule-meta">
+            <text class="chip {{item.tone}}">{{item.status}}</text>
+            <text class="stamp" wx:if="{{item.modeLabel}}">{{item.modeLabel}}</text>
+          </view>
+          <view class="cond-line" wx:for="{{item.conditionLines}}" wx:key="*this" wx:for-item="line">{{line}}</view>
+        </block>
+        <view class="rule-actions">{{item.summary}}</view>
         <view class="line"><text class="link" data-id="{{item.id}}" bindtap="edit">编辑</text><text class="danger" data-id="{{item.id}}" bindtap="remove">删除</text></view>
       </view>
     </block>
     <block wx:elif="{{tab==='logs'}}">
       <view class="line"><text>本机最近 300 条 · {{unread}} 条未读</text><text class="link" bindtap="markRead">全部已读</text></view>
+      <view class="notice">仅提醒操作失败与设备离线，不记录常规操作。</view>
       <view class="tabs compact"><view wx:for="{{kinds}}" wx:key="*this" bindtap="filter" data-index="{{index}}" class="{{filter===index?'selected':''}}">{{item}}</view></view>
-      <view class="loading-note" wx:if="{{!events.length}}">暂无相关记录</view>
+      <view class="loading-note" wx:if="{{!events.length}}">暂无失败或离线记录</view>
       <view class="card sheet" wx:else>
         <view class="event" wx:for="{{events}}" wx:key="id">
-          <view class="line"><text class="{{item.alert?'danger':'link'}}">{{item.alert && item.id>read?'● ':''}}{{item.kind}} · {{item.topic || '系统'}}</text><text class="stamp">{{item.time}}</text></view>
+          <view class="line"><text class="danger">{{item.id>read?'● ':''}}{{item.kind}} · {{item.topic || '系统'}}</text><text class="stamp">{{item.time}}</text></view>
           <view>{{item.title}}</view>
         </view>
       </view>

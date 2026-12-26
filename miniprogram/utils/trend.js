@@ -48,19 +48,19 @@ module.exports = {
         const x=ts=>pad+(ts-start)/(end-start)*(w-pad-6);
         const dark=theme==='dark';
         ctx.setFontSize(10); ctx.setLineWidth(1);
-        ctx.setStrokeStyle(dark?'#64748b':'#cbd5e1');
+        ctx.setStrokeStyle(dark?'#3a3b3c':'#cbd5e1');
         ctx.beginPath();ctx.moveTo(x(chosen[0]),5);ctx.lineTo(x(chosen[0]),h-5);ctx.stroke();
         this.plot=points.map(p=>({ts:p[0],x:x(p[0])}));
         const series = single
-          ? [{stat:temp, idx:1, color: dark?'#ffd166':'#d97706'}]
-          : [{stat:temp, idx:1, color: dark?'#ffae77':'#de692c'},
-             {stat:hum, idx:2, color: dark?'#72c8ff':'#167ad3'}];
+          ? [{stat:temp, idx:1, color: dark?'#e7c37d':'#d97706'}]
+          : [{stat:temp, idx:1, color: dark?'#e3b58e':'#de692c'},
+             {stat:hum, idx:2, color: dark?'#9fc3df':'#167ad3'}];
         series.forEach((s,i)=>{
           const {lo,hi}=s.stat;
           const top=i*h/series.length+10,bottom=(i+1)*h/series.length-10;
           const y=n=>hi===lo?(top+bottom)/2:bottom-(n-lo)/(hi-lo)*(bottom-top);
-          ctx.setFillStyle(dark?'#aebbd0':'#66768b');ctx.setLineWidth(1);
-          ctx.setStrokeStyle(dark?'#354356':'#e7edf3');
+          ctx.setFillStyle(dark?'#9b9b9b':'#66768b');ctx.setLineWidth(1);
+          ctx.setStrokeStyle(dark?'#2a2b2c':'#e7edf3');
           for (const n of hi===lo?[hi]:[lo,hi]) {
             ctx.fillText(n.toFixed(1),0,y(n)+3);
             ctx.beginPath();ctx.moveTo(pad,y(n));ctx.lineTo(w,y(n));ctx.stroke();

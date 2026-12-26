@@ -90,9 +90,8 @@ Page(Object.assign({}, live, require('../../utils/trend'), {
     const name = device.saveTopicName(topic, text, '温湿度传感器');
     this.setData({ name, nameDraft: name });
     if (uid && topic) {
-      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('告警','名称已存本机，云端同步失败',topic,true));
+      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('失败','名称已存本机，云端同步失败',topic));
     }
-    hub.log('操作','名称已保存',this.data.topic);
     wx.showToast({ title: '名称已保存', icon: 'success' });
   }
 }));

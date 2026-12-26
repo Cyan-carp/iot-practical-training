@@ -1,7 +1,7 @@
 // 明暗主题：本机缓存 + 页面外框 / 下拉背景 / 状态栏颜色同步
 const STORAGE_KEY = 'ui_theme';
-const BG = { light: '#f4f6f8', dark: '#0f141b' };
-const NAV_BG = { light: '#ffffff', dark: '#161d27' };
+const BG = { light: '#f4f6f8', dark: '#141415' };
+const NAV_BG = { light: '#ffffff', dark: '#202122' };
 
 function normalize(theme) {
   return theme === 'dark' ? 'dark' : 'light';

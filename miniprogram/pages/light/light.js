@@ -102,9 +102,8 @@ Page(Object.assign({}, live, {
     const name = device.saveTopicName(topic, text, '照明灯光');
     this.setData({ name, nameDraft: name });
     if (uid && topic) {
-      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('告警','名称已存本机，云端同步失败',topic,true));
+      bemfa.modifyName(uid, topic, config.BEMFA_TYPE, name).catch(() => hub.log('失败','名称已存本机，云端同步失败',topic));
     }
-    hub.log('操作','名称已保存',this.data.topic);
     wx.showToast({ title: '名称已保存', icon: 'success' });
   },
 
@@ -187,14 +186,13 @@ Page(Object.assign({}, live, {
       .then(() => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
-        hub.log('操作','定时已添加',this.data.topic);
         wx.showToast({ title: '定时已添加', icon: 'success' });
         return this.loadTimers();
       })
       .catch((err) => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
-        hub.log('告警','定时添加失败',this.data.topic,true);
+        hub.log('失败','定时添加失败',this.data.topic);
         wx.showToast({ title: (err && err.message) || '添加失败', icon: 'none' });
       });
   },
@@ -218,12 +216,11 @@ Page(Object.assign({}, live, {
       : bemfa.enableTimer(uid, this.data.topic, config.BEMFA_TYPE, timer.id);
     request.then(() => {
       this.setData({ timerBusy: false });
-      hub.log('操作',timer.enabled ? '定时已禁用' : '定时已启用',this.data.topic);
       wx.showToast({ title: timer.enabled ? '定时已禁用' : '定时已启用', icon: 'success' });
       return this.loadTimers();
     }).catch((err) => {
       this.setData({ timerBusy: false });
-      hub.log('告警','定时操作失败',this.data.topic,true);
+      hub.log('失败','定时操作失败',this.data.topic);
         wx.showToast({ title: (err && err.message) || '操作失败', icon: 'none' });
     });
   },
@@ -261,14 +258,13 @@ Page(Object.assign({}, live, {
       .then(() => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
-        hub.log('操作','定时已删除',this.data.topic);
         wx.showToast({ title: '定时已删除', icon: 'success' });
         return this.loadTimers();
       })
       .catch((err) => {
         wx.hideLoading();
         this.setData({ timerBusy: false });
-        hub.log('告警','定时删除失败',this.data.topic,true);
+        hub.log('失败','定时删除失败',this.data.topic);
         wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
       });
   }

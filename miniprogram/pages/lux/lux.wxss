@@ -7,6 +7,6 @@
 .periods .chosen {background:var(--brand-soft);color:var(--brand-text);border-radius:16rpx;font-weight:600;}
 .summary,.reading {font-size:25rpx;font-weight:600;line-height:1.8;}
 .lux {color:#d97706;}
-.theme-dark .lux {color:#ffd166;}
+.theme-dark .lux {color:#e7c37d;}
 .reading {text-align:center;margin:16rpx 0;}
 .history-tip {color:var(--ink-3);font-size:22rpx;line-height:1.6;}
