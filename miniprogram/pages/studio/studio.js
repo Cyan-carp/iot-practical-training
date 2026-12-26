@@ -75,7 +75,7 @@ Page({
   },
   filter(e) { this.setData({filter:Number(e.currentTarget.dataset.index),limit:40},()=>hub.emit()); },
   more() { this.setData({limit:this.data.limit+40},()=>hub.emit()); },
-  markRead() { db().read=(db().events[0]||{}).id || 0; hub.save(); hub.emit(); },
+  markRead() { hub.markRead(); },
   detail(e) { const {topic,role}=e.currentTarget.dataset; hub.open(topic,role); },
   layout(e) {
     const {topic,key}=e.currentTarget.dataset;

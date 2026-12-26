@@ -20,6 +20,11 @@
 /miniprogram/node_modules/
 /miniprogram/miniprogram_npm/
 
+# 开发板终端编译产物与本地私钥配置（不入库）
+/board-terminal/build/
+/board-terminal/.env
+/board-terminal/tools/__pycache__/
+
 # 本地硬件资料、固件与工具链（体积大，部分含真实私钥/UID，不入库）
 /hardware/
 /references/

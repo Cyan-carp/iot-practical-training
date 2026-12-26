@@ -4,9 +4,11 @@ const d = require('./device');
 const cfg = require('../config');
 const { SENSOR_TOPIC: main, LED_TOPIC: light, LUX_TOPIC: luxTopic, MOTOR_TOPIC: motorTopic, BEMFA_TYPE: type } = cfg;
 const key = 'iot_console_v1';
+const EVENT_TTL = 2 * 60 * 60 * 1000;
 const defaults = () => ({ events: [], rules: [], scenes: [], hidden: [], pinned: [], types: {}, read: 0 });
 let db = Object.assign(defaults(), wx.getStorageSync(key) || {});
 let rows = [], busy = new Set(), active = null, tick, request, epoch = 0;
+let readAt = 0, pollingStart = 0;
 function normalizeRule(rule) {
   if (!rule || typeof rule !== 'object') return rule;
   if (!Array.isArray(rule.conditions) || !rule.conditions.length) {
@@ -35,7 +37,9 @@ function normalizeEvents(list) {
 const rawEvents = db.events || [];
 const events = normalizeEvents(rawEvents);
 const eventsMigrated = events.length !== rawEvents.length || events.some((e, i) => e.kind !== rawEvents[i].kind || e.alert !== true);
-if (eventsMigrated) { db.events = events; save(); }
+if (eventsMigrated) db.events = events;
+const prunedOnLoad = pruneEvents(Date.now(), false);
+if (eventsMigrated || prunedOnLoad) save();
 let faults = {}, starts = {}, lastStates = {}, sent = {}, syncTime = '--', syncError = '';
 let pollGeneration = 0;
 function uid() { return cfg.BEMFA_UID || wx.getStorageSync('bemfa_uid'); }
@@ -49,11 +53,24 @@ function save() {
   try { wx.setStorageSync(key, db); return true; }
   catch (e) { wx.showToast({ title: '本机空间不足，变更未保存', icon:'none' }); return false; }
 }
+// 自动清理超过 2 小时的记录；清空后同步重置已读位置。
+function pruneEvents(now = Date.now(), persist = true) {
+  const cutoff = now - EVENT_TTL;
+  const kept = db.events.filter(e => !(Number(e.at) > 0 && Number(e.at) < cutoff));
+  if (kept.length === db.events.length) return false;
+  db.events = kept;
+  if (!kept.length) db.read = 0;
+  if (persist) save();
+  return true;
+}
 function log(kind, title, topic = '') {
   const at = Date.now();
+  pruneEvents(at, false);
   const id = Math.max(at, ((db.events[0] || {}).id || 0) + 1);
   db.events.unshift({ id, at, time:clock(at,true), kind, title, topic, alert:true });
   db.events.length = Math.min(db.events.length, 300);
+  // 点击「全部已读」前已经发出的轮询，稍后写入的记录不计入新的未读。
+  if (pollingStart && pollingStart <= readAt) db.read = id;
   save();
 }
 function fault(id, msg, topic) {
@@ -121,6 +138,13 @@ function snapshot() {
     unread:db.events.filter(e=>e.alert && e.id>db.read).length };
 }
 function emit() { if (active) active.renderHub(snapshot()); }
+function markRead() {
+  pruneEvents();
+  db.read = (db.events[0] || {}).id || 0;
+  readAt = Date.now();
+  save();
+  emit();
+}
 function find(topic) { return rows.find(r=>r.topic===topic); }
 function actionName(msg) { return msg === 'on' ? '开启' : msg === 'off' ? '关闭' : '#'+msg; }
 async function send(topic,msg,source='手动') {
@@ -272,54 +296,60 @@ function collectLux(r) {
 }
 const safe = p => p.then(value=>({ok:true,value}),()=>({ok:false}));
 function refresh() {
+  const expired = pruneEvents();
+  if (expired && active) emit();
   if (request) return request;
   const id = uid(), session = epoch, generation = pollGeneration;
   if (!active || !id) return Promise.resolve();
   const topics = Array.from(new Set([main,light,luxTopic,motorTopic,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC,active.data.topic,...Object.keys(sent).filter(t=>!sent[t].expired)].filter(Boolean)));
   const jobs = [safe(api.getAllTopics(id,type)), ...topics.map(t=>safe(api.getLatestMessage(id,t,type)))];
+  const pollStart = Date.now();
   request = Promise.all(jobs).then(([all,...messages])=>{
     if (!active || generation!==pollGeneration || session!==epoch || id!==uid()) return;
-    const items = new Map(), names = {};
-    if (all.ok) {
-      syncTime = clock(Date.now());
-      all.value.forEach(raw=>{
-        const topic = String(raw && raw.topic || '').trim();
-        if (!topic) return;
-        items.set(topic,Object.assign({},raw,{topic,cloud:true}));
-        if (raw.name) names[topic] = raw.name;
-      });
-      d.cacheCloudTopicNames(names);
-    } else rows.forEach(r=>items.set(r.topic,{topic:r.topic,role:r.role,deviceType:r.role,cloud:r.cloud,msg:r.msg,unix:r.unix}));
-    syncError = all.ok ? '' : '列表同步失败，在线状态未知';
-    fault('sync',syncError,'');
-    topics.forEach((topic,i)=>{
-      const item = items.get(topic) || {topic};
-      const res = messages[i];
-      if (res.ok && res.value && (!item.unix || +res.value.unix >= +item.unix)) {
-        const {msg,time,unix} = res.value;
-        Object.assign(item,{msg,time,unix});
-      }
-      item.failed = !res.ok && !item.msg;
-      fault('req:'+topic,res.ok?'':'最近消息读取失败',topic);
-      items.set(topic,item);
-    });
-    rows = Array.from(items.values()).map(row);
-    for (const r of rows) {
-      if (r.online !== null) {
-        if (lastStates[r.topic] !== r.online && (lastStates[r.topic] !== undefined || !r.online)) {
-          if (!r.online) log('离线', r.name + ' · 离线', r.topic);
+    pollingStart = pollStart;
+    try {
+      const items = new Map(), names = {};
+      if (all.ok) {
+        syncTime = clock(Date.now());
+        all.value.forEach(raw=>{
+          const topic = String(raw && raw.topic || '').trim();
+          if (!topic) return;
+          items.set(topic,Object.assign({},raw,{topic,cloud:true}));
+          if (raw.name) names[topic] = raw.name;
+        });
+        d.cacheCloudTopicNames(names);
+      } else rows.forEach(r=>items.set(r.topic,{topic:r.topic,role:r.role,deviceType:r.role,cloud:r.cloud,msg:r.msg,unix:r.unix}));
+      syncError = all.ok ? '' : '列表同步失败，在线状态未知';
+      fault('sync',syncError,'');
+      topics.forEach((topic,i)=>{
+        const item = items.get(topic) || {topic};
+        const res = messages[i];
+        if (res.ok && res.value && (!item.unix || +res.value.unix >= +item.unix)) {
+          const {msg,time,unix} = res.value;
+          Object.assign(item,{msg,time,unix});
         }
-        lastStates[r.topic] = r.online;
+        item.failed = !res.ok && !item.msg;
+        fault('req:'+topic,res.ok?'':'最近消息读取失败',topic);
+        items.set(topic,item);
+      });
+      rows = Array.from(items.values()).map(row);
+      for (const r of rows) {
+        if (r.online !== null) {
+          if (lastStates[r.topic] !== r.online && (lastStates[r.topic] !== undefined || !r.online)) {
+            if (!r.online) log('离线', r.name + ' · 离线', r.topic);
+          }
+          lastStates[r.topic] = r.online;
+        }
+        if (r.role === 'sensor') {
+          fault('data:'+r.topic,r.issue,r.topic);
+          if (!r.issue) collect(r);
+        } else if (r.role === 'lux') {
+          fault('data:'+r.topic,r.issue,r.topic);
+          if (!r.issue) collectLux(r);
+        }
       }
-      if (r.role === 'sensor') {
-        fault('data:'+r.topic,r.issue,r.topic);
-        if (!r.issue) collect(r);
-      } else if (r.role === 'lux') {
-        fault('data:'+r.topic,r.issue,r.topic);
-        if (!r.issue) collectLux(r);
-      }
-    }
-    evaluate();
+      evaluate();
+    } finally { pollingStart = 0; }
   }).finally(()=>{ if (session === epoch && generation===pollGeneration) { request=null; emit(); } });
   return request;
 }
@@ -342,6 +372,7 @@ function suspend() {
 }
 function clear() {
   suspend(); cancelAll('切换连接，取消延迟动作'); epoch++; request=null; rows=[]; db=defaults(); faults={}; lastStates={}; sent={}; busy=new Set();
+  readAt=0; pollingStart=0;
   syncTime='--'; syncError='';
   wx.getStorageInfoSync().keys.filter(k=>[key,'topic_names','cloud_topic_names','bemfa_uid'].includes(k)||k.startsWith('iot_samples_')).forEach(k=>wx.removeStorageSync(k));
 }
@@ -350,4 +381,4 @@ function open(topic,role) {
   wx.navigateTo({url:'/pages/'+page+'/'+page+'?topic='+encodeURIComponent(topic)+'&role='+role});
 }
 function studio(tab) { wx.navigateTo({url:'/pages/studio/studio?tab='+tab}); }
-module.exports = { watch,leave,suspend,refresh,clear,find,snapshot,manual,run,open,studio,save,log,clock,actionName,emit,cancelRule };
+module.exports = { watch,leave,suspend,refresh,clear,find,snapshot,manual,run,open,studio,save,log,clock,actionName,emit,cancelRule,markRead };

@@ -150,7 +150,7 @@
       </view>
     </block>
     <block wx:elif="{{tab==='logs'}}">
-      <view class="line"><text>本机最近 300 条 · {{unread}} 条未读</text><text class="link" bindtap="markRead">全部已读</text></view>
+      <view class="line"><text>本机最近 2 小时 · {{unread}} 条未读</text><text class="link" bindtap="markRead">全部已读</text></view>
       <view class="notice">仅提醒操作失败与设备离线，不记录常规操作。</view>
       <view class="tabs compact"><view wx:for="{{kinds}}" wx:key="*this" bindtap="filter" data-index="{{index}}" class="{{filter===index?'selected':''}}">{{item}}</view></view>
       <view class="loading-note" wx:if="{{!events.length}}">暂无失败或离线记录</view>
