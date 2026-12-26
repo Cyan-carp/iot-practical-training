@@ -28,10 +28,18 @@ module.exports = {
     const points=data.filter(p=>p[0]>=start);
     this.plot=[];
     if (!points.length) { this.setData({samples:0}); this.signature=signature; return; }
-    const temp=stats(points,1), hum=stats(points,2);
+    const single = points[0].length <= 2;
+    const temp=stats(points,1), hum=single?null:stats(points,2);
     const chosen=points.find(p=>p[0]===this.selected) || points[points.length-1];
-    this.setData({samples:points.length, tempRange:temp.text,humRange:hum.text,
-      from:label(start),to:label(end),point:label(chosen[0])+'   '+chosen[1]+'℃  /  '+chosen[2]+'%'},()=>{
+    const patch={samples:points.length,from:label(start),to:label(end)};
+    if (single) {
+      patch.luxRange=temp.text;
+      patch.point=label(chosen[0])+'   '+chosen[1]+' lux';
+    } else {
+      patch.tempRange=temp.text; patch.humRange=hum.text;
+      patch.point=label(chosen[0])+'   '+chosen[1]+'℃  /  '+chosen[2]+'%';
+    }
+    this.setData(patch,()=>{
       this.createSelectorQuery().select('#trend').boundingClientRect(rect=>{
         if (!rect || !rect.width) return;
         this.signature=signature;
@@ -43,9 +51,13 @@ module.exports = {
         ctx.setStrokeStyle(dark?'#64748b':'#cbd5e1');
         ctx.beginPath();ctx.moveTo(x(chosen[0]),5);ctx.lineTo(x(chosen[0]),h-5);ctx.stroke();
         this.plot=points.map(p=>({ts:p[0],x:x(p[0])}));
-        [temp,hum].forEach(({lo,hi},i)=>{
-          const color=i===0?(dark?'#ffae77':'#de692c'):(dark?'#72c8ff':'#167ad3');
-          const top=i*h/2+10,bottom=(i+1)*h/2-10;
+        const series = single
+          ? [{stat:temp, idx:1, color: dark?'#ffd166':'#d97706'}]
+          : [{stat:temp, idx:1, color: dark?'#ffae77':'#de692c'},
+             {stat:hum, idx:2, color: dark?'#72c8ff':'#167ad3'}];
+        series.forEach((s,i)=>{
+          const {lo,hi}=s.stat;
+          const top=i*h/series.length+10,bottom=(i+1)*h/series.length-10;
           const y=n=>hi===lo?(top+bottom)/2:bottom-(n-lo)/(hi-lo)*(bottom-top);
           ctx.setFillStyle(dark?'#aebbd0':'#66768b');ctx.setLineWidth(1);
           ctx.setStrokeStyle(dark?'#354356':'#e7edf3');
@@ -53,11 +65,11 @@ module.exports = {
             ctx.fillText(n.toFixed(1),0,y(n)+3);
             ctx.beginPath();ctx.moveTo(pad,y(n));ctx.lineTo(w,y(n));ctx.stroke();
           }
-          ctx.setStrokeStyle(color);ctx.setFillStyle(color);ctx.setLineWidth(2);
+          ctx.setStrokeStyle(s.color);ctx.setFillStyle(s.color);ctx.setLineWidth(2);
           // 按屏幕像素合并点，保留峰谷；超过两分钟的采集空档断线。
           const bins=[];
           for (const p of points) {
-            const px=Math.round(x(p[0])), py=y(p[i+1]), last=bins[bins.length-1];
+            const px=Math.round(x(p[0])), py=y(p[s.idx]), last=bins[bins.length-1];
             if (last && last.px===px && p[0]-last.ts<=120) {
               last.min=Math.min(last.min,py);last.max=Math.max(last.max,py);last.ts=p[0];last.py=py;
             } else bins.push({px,py,ts:p[0],first:p[0],min:py,max:py});
@@ -68,7 +80,7 @@ module.exports = {
             ctx.lineTo(b.px,b.min);ctx.lineTo(b.px,b.max);ctx.lineTo(b.px,b.py);
             ctx.fillRect(b.px-1,b.py-1,2,2);
           });
-          ctx.stroke();ctx.beginPath();ctx.arc(x(chosen[0]),y(chosen[i+1]),4,0,Math.PI*2);ctx.fill();
+          ctx.stroke();ctx.beginPath();ctx.arc(x(chosen[0]),y(chosen[s.idx]),4,0,Math.PI*2);ctx.fill();
         });
         ctx.draw();
       }).exec();

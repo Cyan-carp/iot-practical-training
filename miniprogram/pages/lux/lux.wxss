@@ -1,0 +1,12 @@
+/* 光敏传感器详情页专属样式；公共令牌、卡片、主视觉与键值列表见 app.wxss */
+
+.trend {width:100%;height:420rpx; margin-top:20rpx;}
+.periods,.axis {display:flex; justify-content:space-between; color:var(--ink-3);font-size:22rpx;}
+.periods {background:var(--card-soft);padding:6rpx;border-radius:20rpx;margin-bottom:26rpx;}
+.periods view {flex:1;text-align:center;padding:14rpx 0;font-size:24rpx;}
+.periods .chosen {background:var(--brand-soft);color:var(--brand-text);border-radius:16rpx;font-weight:600;}
+.summary,.reading {font-size:25rpx;font-weight:600;line-height:1.8;}
+.lux {color:#d97706;}
+.theme-dark .lux {color:#ffd166;}
+.reading {text-align:center;margin:16rpx 0;}
+.history-tip {color:var(--ink-3);font-size:22rpx;line-height:1.6;}

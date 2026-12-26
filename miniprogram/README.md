@@ -1,6 +1,6 @@
 # 新能源设备智能运维平台小程序
 
-基于 `src/tcp_client.c` 的巴法云 TCP 设备数据（主题 `dht004`、`led002`）实现的微信小程序：设备卡片概览、灯光 / 传感器 / 蜂鸣器 / RGB 灯 / 通用设备详情页、云端设备自动同步、自定义设备名称、浅色 / 深色主题与底部双页导航。
+基于 `src/tcp_client.c` 的巴法云 TCP 设备数据（主题 `dht004`、`led002`、`ring`、`rgb`、`lux006`、`motor008`）实现的微信小程序：首页实时概览（温湿度 + 光照度）、快捷场景下的控制设备卡片、灯光 / 温湿度 / 光敏 / 蜂鸣器 / RGB 灯 / 直流电机 / 通用设备详情页、云端设备自动同步、自定义设备名称、浅色 / 深色主题与底部双页导航。
 
 ## 页面与使用入口
 
@@ -11,7 +11,8 @@
 | 智能中心 | `pages/studio/studio` | 联动、场景、记录、设备管理 |
 | 灯光 | `pages/light/light` | 控制反馈、开关、云端定时、改名 |
 | 温湿度 | `pages/sensor/sensor` | 读数、趋势、统计、改名 |
-| 其他设备 | `pages/device/device` | 蜂鸣器开关、RGB 调色、普通设备快捷指令、改名 |
+| 光敏 | `pages/lux/lux` | 照度读数、历史趋势、改名 |
+| 其他设备 | `pages/device/device` | 蜂鸣器/直流电机开关、RGB 调色、普通设备快捷指令、改名 |
 
 ## 智能中心与历史数据
 
@@ -26,12 +27,14 @@
 
 - 每次轮询时请求 `GET https://apis.bemfa.com/vb/api/v2/allTopic?openID=<UID>&type=3`，读取巴法云控制台当前账号下所有 TCP 主题（`topic`、`name`、`msg`、`online`、`deviceType/tid`、`time`、`unix`）。
 - 自动同步逻辑：
-  - `dht004`（或配置的 `SENSOR_TOPIC`）作为主温湿度卡片；
-  - `led002`（或配置的 `LED_TOPIC`）作为主灯光卡片；
-  - 其余主题按主题 / 名称 / 类型关键词识别：含 `rgb` / `color` / `彩` / `灯带` / `氛围` 归为 RGB 灯，含 `buzz` / `beep` / `alarm` / `蜂鸣` / `警报` / `报警` 归为蜂鸣器，含 `dht` / `temp` / `humid` / `sensor` / `温湿度` / `传感器` 或以 `004` 结尾的归为温湿度传感器，含 `led` / `light` / `lamp` / `灯` 或以 `002` 结尾的归为灯光；
+  - `dht004`（或配置的 `SENSOR_TOPIC`）作为主温湿度指标；
+  - `lux006`（或配置的 `LUX_TOPIC`）作为光敏传感器指标，与温湿度一起合并显示在首页「实时概览」卡片中（三格大字号），点击指标分别进入温湿度/光敏详情页；下方「快捷场景」设备卡片只放控制类设备；
+  - `led002`（或配置的 `LED_TOPIC`）作为灯光控制卡片；
+  - `motor008`（或配置的 `MOTOR_TOPIC`）作为直流电机控制卡片（带电源按钮）；`ring`、`rgb` 已固定配置；
+  - 其余主题按主题 / 名称 / 类型关键词识别：含 `rgb` / `color` / `彩` / `灯带` / `氛围` 归为 RGB 灯，含 `buzz` / `beep` / `alarm` / `蜂鸣` / `警报` / `报警` 归为蜂鸣器，含 `lux` / `光敏` / `光照` / `照度` / `illumin` 归为光敏，含 `motor` / `电机` 归为直流电机，含 `dht` / `temp` / `humid` / `sensor` / `温湿度` / `传感器` 或以 `004` 结尾的归为温湿度传感器，含 `led` / `light` / `lamp` / `灯` 或以 `002` 结尾的归为灯光；
   - 其他主题作为通用设备卡片显示（标题优先取巴法云 `deviceType/tid` 对应类型，如插座、风扇、开关），点击进入通用设备详情页；
-  - `config.js` 已显式配置蜂鸣器 `ring`、RGB `rgb`（与巴法云控制台主题一致），优先按配置识别角色；`BUZZER_TOPIC`、`RGB_TOPIC` 留空时仍走关键词识别。
-- 同步失败时保留上一次成功同步的设备列表，并在设备页顶部提示「云端设备同步失败」；`dht004`、`led002`、`ring`、`rgb` 与当前详情页主题每轮都用 `getmsg` 单独取最新消息。
+  - `config.js` 已显式配置温湿度 `dht004`、光敏 `lux006`、蜂鸣器 `ring`、RGB `rgb`、直流电机 `motor008`（与巴法云控制台主题一致），优先按配置识别角色；对应配置留空时仍走关键词识别。
+- 同步失败时保留上一次成功同步的设备列表，并在设备页顶部提示「云端设备同步失败」；`dht004`、`lux006`、`motor008`、`led002`、`ring`、`rgb` 与当前详情页主题每轮都用 `getmsg` 单独取最新消息。
 - 设备自定义名称按主题保存在本机缓存（`topic_names`，最长 12 个字）；云端主题昵称会缓存在 `cloud_topic_names` 作为默认名称。保存改名时会同时尝试调用 `POST https://apis.bemfa.com/va/modifyName` 更新云端昵称，失败不影响本机名称。
 
 ## 使用步骤
@@ -40,7 +43,7 @@
 2. 在微信公众平台 → 开发管理 → 开发设置 → 服务器域名 → **request 合法域名** 添加 `https://apis.bemfa.com`（消息、设备同步、改名、定时接口都在该域名下）。
    - 本地开发调试时可在开发者工具「详情 → 本地设置」勾选「不校验合法域名」临时跳过。
 3. 打开小程序，在设备页「连接配置」输入巴法云用户私钥 UID 并保存（仅存本机缓存，不进仓库），或先填写 `config.js` 中的 `BEMFA_UID`（不要提交真实值）。
-4. 运行 `src/tcp_client.c`（已配置 `.env` 并连接巴法云）后，小程序每 3 秒轮询一次：显示温湿度、在线状态与各设备状态；灯光 / 蜂鸣器卡片按钮与各详情页可下发控制指令。
+4. 运行 `src/tcp_client.c`（已配置 `.env` 并连接巴法云）后，小程序每 3 秒轮询一次：首页实时概览显示温湿度与光照度，在线状态与各控制设备状态；灯光 / 蜂鸣器 / RGB / 直流电机卡片按钮与各详情页可下发控制指令并等待 `ack#` 回执。
 5. 在巴法云控制台新建或删除 TCP 主题后，设备页与设备信息页会在下一次刷新自动同步。
 
 ## 接口与数据格式
@@ -53,8 +56,8 @@
   - 列表：`GET /timeList?openID=&topicID=&type=3`
   - 添加：`POST /addTime`，JSON `{ openID, topicID, type, time, msg, week }`，`time` 为 `HH:MM:SS`
   - 启用 / 禁用 / 删除：`POST /enableTime`、`/disableTime`、`/deleteTime`，JSON `{ openID, topicID, type, id }`
-- `type=3` 表示 TCP 协议设备；`dht004` 的消息格式为 `on#温度#湿度`（如 `on#23.500000#56`），`led002`、`ring` 为 `on`/`off`，`rgb` 为 `on`/`off` 或 6 位十六进制颜色（如 `ff0000`）。
-- 配置项在 `config.js`：`SENSOR_TOPIC`、`LED_TOPIC`、`BUZZER_TOPIC`、`RGB_TOPIC`、`RGB_COLORS`、`BEMFA_TYPE`、`POLL_INTERVAL`、`ONLINE_TIMEOUT`。
+- `type=3` 表示 TCP 协议设备；`dht004` 的消息格式为 `on#温度#湿度`（如 `on#23.500000#56`），`lux006` 为 `on#照度值`（如 `on#543`，也兼容纯数字），`led002`、`ring`、`motor008` 为 `on`/`off`（`motor008` 设备回执 `ack#on`/`ack#off`），`rgb` 为 `on`/`off` 或 6 位十六进制颜色（如 `ff0000`）。
+- 配置项在 `config.js`：`SENSOR_TOPIC`、`LUX_TOPIC`、`MOTOR_TOPIC`、`LED_TOPIC`、`BUZZER_TOPIC`、`RGB_TOPIC`、`RGB_COLORS`、`BEMFA_TYPE`、`POLL_INTERVAL`、`ONLINE_TIMEOUT`。
 - 设备分类与名称解析在 `utils/device.js`；巴法云接口封装在 `utils/bemfa.js`。
 - `utils/hub.js` 统一轮询。每台设备只使用自身主题的 `online` 标志，缺失时显示未知并暂停控制。主传感器数据超过 `ONLINE_TIMEOUT`、格式错误或超范围时停止显示读数和触发规则。
 - 普通开关或颜色消息只代表指令。可选设备回执约定为同主题的 `ack#on`、`ack#off` 或 `ack#ff0000`。按消息时间及内容匹配，约 12 秒仍未收到匹配回执时提示未确认。没有指令编号，无法严格区分其他控制端的同内容回执。当前 C 示例不会发送回执。
@@ -73,6 +76,6 @@
 
 ## 注意
 
-- `tcp_client.c` 发布线程现在只每 10 秒发布 `dht004` 随机温湿度，不再随机发布 `led002`；灯光状态由小程序/巴法云控制台下发，终端会打印接收消息与开关响应。若运行旧版 C 客户端，灯光控制可能被随机发布覆盖。
-- 蜂鸣器 `ring` / RGB `rgb` 已在巴法云控制台建好并在 `config.js` 固定配置，小程序可显示卡片与下发控制；`src/tcp_client.c` 已订阅这两个主题并输出终端响应，4 号节点真实上报与联动尚未联调。
-- 本次智能中心与状态改造仅完成代码实现，未做小程序编译、功能测试、真机验收或云端联调。
+- `tcp_client.c` 发布线程现在仍只每 10 秒发布 `dht004` 随机温湿度（运行联调时用 `BEMFA_PUBLISH=0` 关闭，避免覆盖 7 号真实上报）；`led002`、`ring`、`rgb`、`lux006`、`motor008` 不随机发布，由设备端或控制端下发。
+- 2026-12-26 已在本地开发者工具配合实验箱完成查看与下发验证：温湿度/光敏实时显示、蜂鸣器/RGB/直流电机控制与 `ack#` 回执、光敏详情趋势；未发布上线、未做真机兼容性验收。
+- 配置的主题需与巴法云控制台及 5 号协调器网关订阅/发布主题保持一致（`ring,rgb,motor008` 订阅；`dht004`/`lux006`/`motor008`/`ring`/`rgb` 发布）；新增主题时同步修改 `config.js` 与网关固件。

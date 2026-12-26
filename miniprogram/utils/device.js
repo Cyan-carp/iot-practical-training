@@ -8,6 +8,8 @@ const NAME_MAX_LENGTH = 12;
 
 const ROLE_TITLES = {
   sensor: '温湿度',
+  lux: '光照度',
+  motor: '直流电机',
   light: '灯光状态',
   buzzer: '蜂鸣器',
   rgb: 'RGB 灯',
@@ -16,6 +18,8 @@ const ROLE_TITLES = {
 
 const ROLE_DEFAULT_NAMES = {
   sensor: '温湿度传感器',
+  lux: '光敏传感器',
+  motor: '直流电机',
   light: '照明灯光',
   buzzer: '蜂鸣器',
   rgb: 'RGB 灯',
@@ -95,6 +99,32 @@ function parseSensor(raw) {
     temperature: temperature.toFixed(1),
     humidity: String(Math.round(humidity))
   };
+}
+
+// 解析网关光敏消息：on#543 或裸数字 543，返回 { status, lux }
+function parseLux(raw) {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const text = raw.trim();
+  let status = 'on';
+  let value = text;
+  if (text.indexOf('#') >= 0) {
+    const parts = text.split('#');
+    if (parts.length !== 2 || !/^(on|off)$/i.test(parts[0].trim())) {
+      return null;
+    }
+    status = parts[0].trim().toLowerCase();
+    value = parts[1].trim();
+  }
+  if (!/^[0-9]+$/.test(value)) {
+    return null;
+  }
+  const lux = Number(value);
+  if (!isFinite(lux) || lux < 0 || lux > 65535) {
+    return null;
+  }
+  return { status, lux: String(lux) };
 }
 
 // 仅判断数据时效，在线状态由主题单独提供
@@ -201,11 +231,19 @@ function classifyDevice(topic, meta) {
   if (key && key === config.RGB_TOPIC) {
     return 'rgb';
   }
+  if (key && key === config.LUX_TOPIC) return 'lux';
+  if (key && key === config.MOTOR_TOPIC) return 'motor';
   if (/rgb|color|彩|灯带|氛围/.test(text)) {
     return 'rgb';
   }
   if (/buzz|beep|alarm|蜂鸣|警报|报警/.test(text)) {
     return 'buzzer';
+  }
+  if (/lux|光敏|光照|照度|illumin/.test(text)) {
+    return 'lux';
+  }
+  if (/motor|电机/.test(text)) {
+    return 'motor';
   }
   if (tid === 'sensor' || /dht|temp|humid|sensor|温湿度|传感器/.test(text) || /004$/.test(key)) {
     return 'sensor';
@@ -235,6 +273,7 @@ module.exports = {
   normalizeRgb,
   rgbHexMessage,
   parseSensor,
+  parseLux,
   isFresh,
   classifyDevice,
   getRoleTitle,

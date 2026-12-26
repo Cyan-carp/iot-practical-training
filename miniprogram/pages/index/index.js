@@ -21,6 +21,7 @@ Page({
     humidity: '--',
     sensorTopic: config.SENSOR_TOPIC,
     sensorName: '温湿度传感器',
+    extraSensors: [],
     deviceCards: [],
     syncError: '',
     deviceCount: 0,
@@ -76,17 +77,33 @@ Page({
   },
 
   openSensorDetail() { hub.open(config.SENSOR_TOPIC,'sensor'); },
+  openOverviewSensor(e) {
+    const {topic,role} = e.currentTarget.dataset;
+    if (topic) hub.open(topic,role);
+  },
   enter(e) { hub.studio(e.currentTarget.dataset.tab); },
   renderHub({rows,db,syncError,unread}) {
     const sensor = hub.find(config.SENSOR_TOPIC);
     const value = sensor && !sensor.issue && sensor.sensor;
-    const devices = rows.filter(r=>r.topic!==config.SENSOR_TOPIC && !r.hidden)
+    const extraSensors = rows
+      .filter(r => (r.role === 'lux' || r.role === 'sensor') && r.topic !== config.SENSOR_TOPIC && !r.hidden)
+      .map(r => ({
+        topic: r.topic,
+        role: r.role,
+        name: r.name,
+        title: r.title,
+        onlineLabel: r.onlineLabel,
+        iconClass: r.iconClass,
+        value: r.role === 'lux' ? (r.issue ? '--' : (r.lux || '--')) : '--',
+        unit: r.role === 'lux' ? 'lux' : ''
+      }));
+    const devices = rows.filter(r=>r.topic!==config.SENSOR_TOPIC && r.role!=='sensor' && r.role!=='lux' && !r.hidden)
       .sort((a,b)=>Number(b.pinned)-Number(a.pinned));
     const online = rows.filter(r=>r.online).length;
     const scenes = db.scenes.slice();
     const actions = devices.filter(r=>r.hasPower || r.role==='rgb').map(r=>({topic:r.topic,msg:'off'}));
     if (actions.length) scenes.unshift({id:'off',name:'全部关闭',actions});
-    this.setData({deviceCards:devices,scenes,unread,syncError,loaded:!!sensor,
+    this.setData({extraSensors,deviceCards:devices,scenes,unread,syncError,loaded:!!sensor,
       deviceTone:syncError?'warn':online?'ok':'idle',deviceLabel:syncError?'未知':online+'/'+rows.length+' 在线',
       sensorName:sensor?sensor.name:'温湿度传感器', sensorStatus:sensor?sensor.onlineLabel:'未知',
       updateTime:sensor?sensor.time:'--', errorMsg:sensor?sensor.issue:'',

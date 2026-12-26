@@ -65,7 +65,7 @@
         <text class="hero-time num">最近消息 {{updateTime}}</text>
       </view>
 
-      <block wx:if="{{role === 'buzzer'}}">
+      <block wx:if="{{role === 'buzzer' || role === 'motor'}}">
         <view class="card">
           <view class="card-head">
             <text class="card-title">电源</text>

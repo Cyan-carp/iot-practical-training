@@ -66,6 +66,10 @@ Page(Object.assign({}, live, {
       title = 'RGB 灯';
       fallbackName = 'RGB 灯';
       heroIcon = 'icon-rgb';
+    } else if (role === 'motor') {
+      title = '直流电机';
+      fallbackName = '直流电机';
+      heroIcon = 'icon-power';
     }
     const name = device.resolveTopicName(topic, '', fallbackName);
     const saved = wx.getStorageSync(UID_STORAGE_KEY) || '';

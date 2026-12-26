@@ -42,6 +42,32 @@
   font-size: 28rpx;
 }
 
+/* 概览卡片含光敏等额外实时指标时压缩字号与间距，保持数值醒目 */
+.sensor-grid--extra .sensor-metric .stat-value {
+  margin-top: 18rpx;
+  font-size: 48rpx;
+}
+
+.sensor-grid--extra .sensor-metric .stat-unit {
+  font-size: 24rpx;
+}
+
+.sensor-grid--extra .sensor-metric .stat-label {
+  font-size: 22rpx;
+}
+
+.sensor-grid--extra .sensor-metric .stat-icon {
+  flex: 0 0 54rpx;
+  width: 54rpx;
+  height: 54rpx;
+  margin-left: 10rpx;
+  background-size: 32rpx 32rpx;
+}
+
+.sensor-grid--extra .sensor-sep {
+  margin: 8rpx 18rpx;
+}
+
 .sensor-sep {
   width: 1px;
   margin: 8rpx 28rpx;

@@ -63,7 +63,7 @@
         aria-role="button"
         aria-label="查看{{sensorName}}详情"
       >
-        <view class="sensor-grid">
+        <view class="sensor-grid {{extraSensors.length ? 'sensor-grid--extra' : ''}}">
           <view class="sensor-metric">
             <view class="stat-head">
               <text class="stat-label">环境温度</text>
@@ -85,6 +85,26 @@
               <text class="stat-unit">%</text>
             </view>
           </view>
+          <block wx:for="{{extraSensors}}" wx:key="topic">
+            <view class="sensor-sep"></view>
+            <view
+              class="sensor-metric"
+              catchtap="openOverviewSensor"
+              data-topic="{{item.topic}}"
+              data-role="{{item.role}}"
+              aria-role="button"
+              aria-label="查看{{item.name}}详情"
+            >
+              <view class="stat-head">
+                <text class="stat-label">{{item.title}}</text>
+                <view class="stat-icon {{item.iconClass}}"></view>
+              </view>
+              <view class="stat-value num">
+                <text>{{item.value}}</text>
+                <text class="stat-unit">{{item.unit}}</text>
+              </view>
+            </view>
+          </block>
         </view>
         <view class="stat-foot sensor-foot">
           <text class="stat-name">{{sensorName}} · {{sensorStatus}} · {{updateTime}}</text>

@@ -2,7 +2,7 @@
 const api = require('./bemfa');
 const d = require('./device');
 const cfg = require('../config');
-const { SENSOR_TOPIC: main, LED_TOPIC: light, BEMFA_TYPE: type } = cfg;
+const { SENSOR_TOPIC: main, LED_TOPIC: light, LUX_TOPIC: luxTopic, MOTOR_TOPIC: motorTopic, BEMFA_TYPE: type } = cfg;
 const key = 'iot_console_v1';
 const defaults = () => ({ events: [], rules: [], scenes: [], hidden: [], pinned: [], types: {}, read: 0 });
 let db = Object.assign(defaults(), wx.getStorageSync(key) || {});
@@ -39,7 +39,7 @@ function online(raw) {
   return null;
 }
 function roleOf(item) {
-  if ([main,light,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC].includes(item.topic)) return d.classifyDevice(item.topic,item);
+  if ([main,light,luxTopic,motorTopic,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC].includes(item.topic)) return d.classifyDevice(item.topic,item);
   return db.types[item.topic] || item.role || d.classifyDevice(item.topic,item);
 }
 function row(item) {
@@ -52,13 +52,18 @@ function row(item) {
   const sw = value ? (value.on ? 'on' : 'off') : d.normalizeSwitch(payload);
   const hex = value && value.hex;
   const sensor = role === 'sensor' && d.parseSensor(msg);
+  const lux = role === 'lux' && d.parseLux(msg);
   const fresh = d.isFresh(item.unix,cfg.ONLINE_TIMEOUT);
-  const issue = role !== 'sensor' ? '' : item.failed ? '读取失败' : !msg ? '暂无数据' :
+  let issue = '';
+  if (role === 'sensor') issue = item.failed ? '读取失败' : !msg ? '暂无数据' :
     !sensor ? '数据格式异常' : !fresh ? '数据已过期' : '';
-  const hasPower = role === 'light' || role === 'buzzer';
+  else if (role === 'lux') issue = item.failed ? '读取失败' : !msg ? '暂无数据' :
+    !lux ? '数据格式异常' : !fresh ? '数据已过期' : '';
+  const hasPower = role === 'light' || role === 'buzzer' || role === 'motor';
   const action = hex ? '#'+hex : sw === 'on' ? '开' : '关';
   let label = sw ? (ack ? '回执 · ' : '指令 · ') + action : '状态未知';
   if (role === 'sensor') label = issue || sensor.temperature+'℃';
+  else if (role === 'lux') label = issue || lux.lux+' lux';
   if (role === 'other' && !sw) label = msg.slice(0,10) || '暂无消息';
   const pending = sent[topic];
   if (pending && ack && Number(item.unix) >= pending.at && Number(item.unix)>pending.previous && payload.toLowerCase() === pending.msg) {
@@ -74,11 +79,12 @@ function row(item) {
     online:state, onlineLabel:state == null ? '未知' : state ? '在线' : '离线',
     onlineTone:state == null ? 'idle' : state ? 'ok' : 'warn',
     time:item.time || (Number(item.unix) ? clock(item.unix*1000,true) : '--'),
-    sensor, issue, hasPower, hex:hex || '', stateKnown:!!sw, stateOn:sw === 'on',
+    sensor, lux:lux ? lux.lux : '', issue, hasPower, hex:hex || '', stateKnown:!!sw, stateOn:sw === 'on',
     stateLabel:busy.has(topic) ? '发送中' : label, stateTone:sw === 'on' ? 'info' : 'idle',
     stateBusy:busy.has(topic) || state !== true || !sw || !!(pending && !pending.expired && sent[topic]),
     powerIcon:role === 'buzzer' ? 'icon-bell' : 'icon-power',
-    iconClass:role === 'sensor' ? 'icon-thermo' : role === 'rgb' ? 'icon-rgb' : 'icon-device',
+    iconClass:role === 'sensor' ? 'icon-thermo' : role === 'lux' ? 'icon-bulb' :
+      role === 'motor' ? 'icon-power' : role === 'rgb' ? 'icon-rgb' : 'icon-device',
     isRgbColor:!!hex, badgeStyle:hex ? 'background-color:#'+hex+';' : '',
     pinned:db.pinned.includes(topic), hidden:db.hidden.includes(topic), cloud:item.cloud === true };
 }
@@ -92,7 +98,7 @@ function actionName(msg) { return msg === 'on' ? '开启' : msg === 'off' ? '关
 async function send(topic,msg,source='手动') {
   const current = find(topic), id = uid(), session = epoch;
   const reason = !id || !active || !current || current.online !== true ? '设备不在线或状态未知' :
-    busy.has(topic) || (sent[topic] && !sent[topic].expired) ? '上一条指令仍在处理中' : current.role === 'sensor' ||
+    busy.has(topic) || (sent[topic] && !sent[topic].expired) ? '上一条指令仍在处理中' : current.role === 'sensor' || current.role === 'lux' ||
     (!['on','off'].includes(msg) && !(current.role==='rgb' && /^[a-f0-9]{6}$/.test(msg))) ? '不支持此指令' : '';
   if (reason) { log('告警',source+' · '+reason,topic,true); emit(); return false; }
   busy.add(topic);
@@ -165,12 +171,23 @@ function collect(r) {
   try { wx.setStorageSync(historyKey,history); }
   catch(e) { fault('space','本机空间不足，历史暂停保存',r.topic); }
 }
+function collectLux(r) {
+  const historyKey = 'iot_samples_'+r.topic;
+  const history = wx.getStorageSync(historyKey) || [];
+  const last = history[history.length-1];
+  if (last && last[0]>=r.unix) return;
+  if (last && Math.floor(last[0]/60)===Math.floor(r.unix/60)) history.pop();
+  history.push([r.unix, +r.lux]);
+  while (history.length && history[0][0]<r.unix-604800) history.shift();
+  try { wx.setStorageSync(historyKey,history); }
+  catch(e) { fault('space','本机空间不足，历史暂停保存',r.topic); }
+}
 const safe = p => p.then(value=>({ok:true,value}),()=>({ok:false}));
 function refresh() {
   if (request) return request;
   const id = uid(), session = epoch, generation = pollGeneration;
   if (!active || !id) return Promise.resolve();
-  const topics = Array.from(new Set([main,light,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC,active.data.topic,...Object.keys(sent).filter(t=>!sent[t].expired)].filter(Boolean)));
+  const topics = Array.from(new Set([main,light,luxTopic,motorTopic,cfg.BUZZER_TOPIC,cfg.RGB_TOPIC,active.data.topic,...Object.keys(sent).filter(t=>!sent[t].expired)].filter(Boolean)));
   const jobs = [safe(api.getAllTopics(id,type)), ...topics.map(t=>safe(api.getLatestMessage(id,t,type)))];
   request = Promise.all(jobs).then(([all,...messages])=>{
     if (!active || generation!==pollGeneration || session!==epoch || id!==uid()) return;
@@ -208,6 +225,9 @@ function refresh() {
       if (r.role === 'sensor') {
         fault('data:'+r.topic,r.issue,r.topic);
         if (!r.issue) collect(r);
+      } else if (r.role === 'lux') {
+        fault('data:'+r.topic,r.issue,r.topic);
+        if (!r.issue) collectLux(r);
       }
     }
     evaluate(find(main));
@@ -236,7 +256,7 @@ function clear() {
   wx.getStorageInfoSync().keys.filter(k=>[key,'topic_names','cloud_topic_names','bemfa_uid'].includes(k)||k.startsWith('iot_samples_')).forEach(k=>wx.removeStorageSync(k));
 }
 function open(topic,role) {
-  const page = role==='light' || role==='sensor' ? role : 'device';
+  const page = role==='light' || role==='sensor' || role==='lux' ? role : 'device';
   wx.navigateTo({url:'/pages/'+page+'/'+page+'?topic='+encodeURIComponent(topic)+'&role='+role});
 }
 function studio(tab) { wx.navigateTo({url:'/pages/studio/studio?tab='+tab}); }

@@ -3,9 +3,9 @@ const cfg = require('../../config');
 const themeLib = require('../../utils/theme');
 const nav = require('../../utils/nav');
 const tabs = ['rules','scenes','logs','manage'];
-const roles = ['', 'light','buzzer','rgb','sensor','other'];
+const roles = ['', 'light','buzzer','rgb','motor','sensor','lux','other'];
 const kinds = ['全部','告警','操作','自动化','回执','状态'];
-const fixed = [cfg.SENSOR_TOPIC,cfg.LED_TOPIC,cfg.RGB_TOPIC,cfg.BUZZER_TOPIC];
+const fixed = [cfg.SENSOR_TOPIC,cfg.LUX_TOPIC,cfg.MOTOR_TOPIC,cfg.LED_TOPIC,cfg.RGB_TOPIC,cfg.BUZZER_TOPIC];
 const toast = title => wx.showToast({title,icon:'none'});
 const db = () => hub.snapshot().db;
 const actionText = a => ((hub.find(a.topic)||{}).name || a.topic)+' · '+hub.actionName(a.msg);
@@ -18,7 +18,7 @@ function describe(item) {
 }
 Page({
   data:{theme:'light',tab:'rules',main:cfg.SENSOR_TOPIC,tabs,labels:['联动','场景','记录','管理'],
-    roleNames:['自动识别','灯光','蜂鸣器','RGB 灯','温湿度','普通设备'],
+    roleNames:['自动识别','灯光','蜂鸣器','RGB 灯','直流电机','温湿度','光敏','普通设备'],
     metrics:['温度 ℃','湿度 %'],directions:['高于','低于'],kinds,filter:0,draft:null,
     rules:[],scenes:[],events:[],devices:[],unread:0,limit:40},
   onLoad(options) {

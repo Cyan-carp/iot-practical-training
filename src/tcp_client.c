@@ -12,8 +12,10 @@
 
 #define BEMFA_HOST           "tcp.bemfa.com"
 #define BEMFA_PORT           "8344"
-#define BEMFA_TOPICS         "led002,dht004,ring,rgb"
+#define BEMFA_TOPICS         "led002,dht004,ring,rgb,lux006,motor008"
 #define BEMFA_SENSOR_TOPIC   "dht004"
+#define BEMFA_LUX_TOPIC      "lux006"
+#define BEMFA_MOTOR_TOPIC    "motor008"
 #define BEMFA_LED_TOPIC      "led002"
 #define BEMFA_RING_TOPIC     "ring"
 #define BEMFA_RGB_TOPIC      "rgb"
@@ -97,6 +99,16 @@ static void handle_message(const char *msg)
         }
     } else if (strcmp(topic, BEMFA_SENSOR_TOPIC) == 0) {
         printf("终端响应: 收到传感器主题消息 msg=%s\n", payload);
+    } else if (strcmp(topic, BEMFA_LUX_TOPIC) == 0) {
+        printf("终端响应: 光敏主题消息 msg=%s\n", payload);
+    } else if (strcmp(topic, BEMFA_MOTOR_TOPIC) == 0) {
+        if (strcmp(payload, "on") == 0) {
+            printf("终端响应: 直流电机已开启 (topic=%s msg=on)\n", topic);
+        } else if (strcmp(payload, "off") == 0) {
+            printf("终端响应: 直流电机关闭 (topic=%s msg=off)\n", topic);
+        } else {
+            printf("终端响应: 收到电机主题消息 msg=%s\n", payload);
+        }
     } else if (strcmp(topic, BEMFA_RING_TOPIC) == 0) {
         if (strcmp(payload, "on") == 0) {
             printf("终端响应: 蜂鸣器已开启 (topic=%s msg=on)\n", topic);

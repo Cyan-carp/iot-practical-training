@@ -10,6 +10,10 @@ module.exports = {
   BUZZER_TOPIC: 'ring',
   // RGB 灯主题（对应巴法云控制台 rgb）
   RGB_TOPIC: 'rgb',
+  // 光敏传感器主题（6 号节点，网关发布 on#<lux>）
+  LUX_TOPIC: 'lux006',
+  // 直流电机主题（8 号节点，网关转发 on/off 并回执 ack#on/off）
+  MOTOR_TOPIC: 'motor008',
   // 预留：RGB 预设颜色，下发 6 位十六进制字符串（不带 #，如 ff0000）
   RGB_COLORS: [
     { name: '红', hex: 'ff0000' },

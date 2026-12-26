@@ -4,6 +4,7 @@
     "pages/info/info",
     "pages/light/light",
     "pages/sensor/sensor",
+    "pages/lux/lux",
     "pages/device/device", "pages/studio/studio"
   ],
   "window": {
