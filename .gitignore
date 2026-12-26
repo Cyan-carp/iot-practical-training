@@ -25,8 +25,46 @@
 /board-terminal/.env
 /board-terminal/tools/__pycache__/
 
-# 本地硬件资料、固件与工具链（体积大，部分含真实私钥/UID，不入库）
-/hardware/
+# 硬件目录：只入库可公开源码与工程文本；商业软件、压缩包、编译产物与含真实 UID 的固件不入库
+/hardware/iar/
+/hardware/firmware/
+/hardware/stc/day04/day04(1).zip
+/hardware/stc/day04/工具/
+/hardware/stc/day04/图示/
+/hardware/stc/day04/笔记/
+/hardware/stc/day04/资料/
+/hardware/stc/day06/笔记/
+/hardware/stc/day06/资料/
+/hardware/stc/day06/代码/project/lib/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Projects/zstack/Libraries/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Tools/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Projects/zstack/Samples/GenericAppV2.3/CC2530DB/*/List/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Projects/zstack/Samples/GenericAppV2.3/CC2530DB/*/Obj/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Projects/zstack/Samples/GenericAppV2.3/CC2530DB/*/Exe/
+/hardware/zigbee/ZStack-CC2530-2.5.0/Projects/zstack/SE/SampleApp/Source/OTA Cert/
+/hardware/stc/day04/代码/AM2321_WiFi_Bemfa/out/
+/hardware/stc/day04/代码/AM2321_WiFi_Bemfa/*.m51
+/hardware/stc/day04/代码/AM2321_WiFi_Bemfa/*.lnp
+/hardware/stc/day04/代码/AM2321_WiFi_Bemfa/*.build_log.htm
+/hardware/stc/day06/代码/project/build/
+/hardware/**/*.hex
+/hardware/**/*.exe
+/hardware/**/*.dll
+/hardware/**/*.zip
+/hardware/**/*.rar
+/hardware/**/*.r51
+/hardware/**/*.lib
+/hardware/**/*.obj
+/hardware/**/*.lst
+/hardware/**/*.map
+/hardware/**/*.bin
+/hardware/**/*.docx
+/hardware/**/*.pdf
+/hardware/**/*.png
+/hardware/**/*.jpg
+/hardware/**/*.chm
+/hardware/**/*.mar
+/hardware/**/*.uvgui.*
 /references/
 
 # 系统与临时文件
